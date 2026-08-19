@@ -11,14 +11,42 @@ marketing, Academy, consulting, finance, operations, systems and governance.
 
 ## Status
 
-**Skeleton stage.** The monorepo structure, workspace tooling, and the
-Next.js console scaffold exist and run. No agent logic, API, database
-schema, or connector code has been implemented yet.
+**Skeleton stage, database layer complete.** The monorepo structure,
+workspace tooling, and the Next.js console scaffold exist and run.
+`packages/db` now has a working Prisma 7 setup migrated against a local
+Postgres 17 container — all 5 schemas (`auth`, `connectors`, `mail`, `ops`,
+`runtime`) exist with tables matching the TDD, and a `PrismaClient` export
+(via `@prisma/adapter-pg`, required in Prisma 7) is confirmed working.
+No API, worker, scheduler, agent logic, or connector code has been
+implemented yet, and the database has not yet been queried from
+`apps/api` end to end.
 
 - Build owners: Jonah (front end / operations console), Levy (back end /
   runtime, connectors, database)
 - Sprint 1 scope (Aug 17–21): A-01 Lead Intake & Routing, A-12 Daily Brief,
   A-13 Inbox Triage — shadow/draft/approval-gated modes only
+
+### Database layer detail
+
+- Schema source of truth: `packages/db/prisma/schema.prisma` — folder
+  structure follows a deliberate split: `packages/db` is the importable
+  pnpm workspace package (`@f4w/db`); the top-level `db/` folder remains
+  reserved for migrations/seed/policies artifacts per the original layout,
+  not yet populated.
+- Prisma version 7.9.1 — note the v7 breaking changes already resolved
+  here: connection URL moved from `schema.prisma` into `prisma.config.ts`;
+  generator uses `provider = "prisma-client"` with an explicit
+  `output = "../generated/prisma"` path (v7 no longer generates into
+  `node_modules` by default); `PrismaClient` requires a driver adapter
+  (`@prisma/adapter-pg`) — the built-in engine was removed in v7.
+- Local dev Postgres currently runs as a manually-created Docker container
+  (`f4w-postgres-dev`), not yet defined in `deploy/compose/` — that folder
+  is still empty. Anyone cloning the repo fresh cannot yet reproduce this
+  database without that compose file.
+- **Not yet done:** `apps/api` is an empty scaffold (`.gitkeep` only, no
+  NestJS project). The Prisma client has not been imported or queried from
+  outside `packages/db`, so the full chain (API → `@f4w/db` → Postgres) is
+  unproven.
 
 ## Architecture at a glance
 
@@ -28,17 +56,15 @@ definition, policy-checked, and — where it touches money, contracts, or
 external messages — held at a human checkpoint before anything executes.
 Nothing sends externally without an authorized, action-hash-bound approval.
 
-```
 Trigger (webhook/schedule/manual)
-  → Event Inbox (durable, deduped)
-    → Agent Registry (versioned definition)
-      → Context Service (minimum-necessary sources)
-        → AI Gateway (OpenAI Responses API / Agents SDK)
-          → Policy Engine
-            → Human Checkpoint (approve/edit/reject/escalate)
-              → Action Executor (idempotent, verified)
-                → Audit / Outbox
-```
+ → Event Inbox (durable, deduped)
+ → Agent Registry (versioned definition)
+ → Context Service (minimum-necessary sources)
+ → AI Gateway (OpenAI Responses API / Agents SDK)
+ → Policy Engine
+ → Human Checkpoint (approve/edit/reject/escalate)
+ → Action Executor (idempotent, verified)
+ → Audit / Outbox
 
 ## Tech stack
 
@@ -67,29 +93,30 @@ PDF/DOCX — as the current source of truth for ORM and proxy choice.
 
 ## Repository layout
 
-```
+```text
 apps/
-  web/         Next.js operations/approval console
-  api/         NestJS API + provider webhooks
-  worker/      Agent runs, connector activities, AI calls
-  scheduler/   Recurring jobs, reconciliation, approval reminders
+ web/         Next.js operations/approval console
+ api/         NestJS API + provider webhooks
+ worker/      Agent runs, connector activities, AI calls
+ scheduler/   Recurring jobs, reconciliation, approval reminders
 packages/
-  contracts/                 Zod / JSON Schema / OpenAPI contracts
-  runtime/                   WorkflowEngine, state machine, inbox/outbox
-  agent-registry/            Agent definitions, versions, loaders
-  ai-gateway/                OpenAI adapter, prompts, eval hooks
-  policy-engine/             RBAC, risk tiers, action/field allowlists
-  approval-service/          Exact-action approvals and escalation
-  connector-sdk/             Provider-neutral connector interfaces
-  connectors-hostinger-mail/ Hostinger Mail API/webhook adapter
-  connectors-imap-smtp/      IMAP/SMTP fallback adapter
-  workbook-gateway/          Serialized .xlsx write service
-  observability/             Pino, OpenTelemetry, audit helpers
-  testkit/                   Fixtures, fakes, replay/eval helpers
+ db/                         Prisma schema, client, migrations (workspace package @f4w/db)
+ contracts/                  Zod / JSON Schema / OpenAPI contracts
+ runtime/                    WorkflowEngine, state machine, inbox/outbox
+ agent-registry/             Agent definitions, versions, loaders
+ ai-gateway/                 OpenAI adapter, prompts, eval hooks
+ policy-engine/               RBAC, risk tiers, action/field allowlists
+ approval-service/           Exact-action approvals and escalation
+ connector-sdk/              Provider-neutral connector interfaces
+ connectors-hostinger-mail/  Hostinger Mail API/webhook adapter
+ connectors-imap-smtp/       IMAP/SMTP fallback adapter
+ workbook-gateway/           Serialized .xlsx write service
+ observability/              Pino, OpenTelemetry, audit helpers
+ testkit/                     Fixtures, fakes, replay/eval helpers
 agents/
-  a01-lead-intake/  a12-daily-brief/  a13-inbox-triage/   (Sprint 1 only)
-db/          migrations/ seed/ policies/
-deploy/      compose/ nginx/ scripts/
+ a01-lead-intake/  a12-daily-brief/  a13-inbox-triage/   (Sprint 1 only)
+db/          migrations/ seed/ policies/   (artifacts folder — not yet populated)
+deploy/      compose/ nginx/ scripts/       (compose files not yet written)
 docs/        architecture/ adrs/ runbooks/
 tests/       integration/ security/ e2e/ restore/
 ```
@@ -101,9 +128,21 @@ pnpm install
 cd apps/web && pnpm dev
 ```
 
-Opens the console at `http://localhost:3000`. The API, worker, scheduler,
-and database are not yet implemented — this currently runs the frontend
-shell only.
+Opens the console at `http://localhost:3000`. The API, worker, scheduler
+are not yet implemented — this currently runs the frontend shell only.
+
+For the database:
+
+```bash
+cd packages/db
+npm install --no-audit --no-fund
+npx prisma generate
+npx prisma migrate dev
+```
+
+Requires a local Postgres 17 instance reachable at the `DATABASE_URL` set
+in `packages/db/.env`. No Docker Compose file exists yet to provision this
+automatically — see "Not yet done" above.
 
 ## Governing principles (non-negotiable)
 
