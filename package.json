@@ -4,6 +4,7 @@
   "private": true,
   "description": "Focus4ward agent ecosystem control plane",
   "scripts": {
+    "audit": "pnpm audit --audit-level high",
     "build": "turbo run build",
     "check": "turbo run lint typecheck test build",
     "dev": "turbo run dev",
@@ -13,18 +14,31 @@
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "typecheck": "turbo run typecheck",
+    "versions:check": "pnpm outdated --recursive",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose -f deploy/compose/docker-compose.dev.yml up -d",
     "db:down": "docker compose -f deploy/compose/docker-compose.dev.yml down"
   },
   "devDependencies": {
-    "prettier": "3.6.2",
-    "turbo": "2.8.12"
+    "prettier": "3.9.6",
+    "turbo": "2.10.11"
   },
   "engines": {
-    "node": ">=24 <25",
+    "node": ">=24.19.0 <25",
     "pnpm": "11.22.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.19.0",
+      "onFail": "download"
+    },
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.22.0",
+      "onFail": "download"
+    }
   },
   "packageManager": "pnpm@11.22.0"
 }

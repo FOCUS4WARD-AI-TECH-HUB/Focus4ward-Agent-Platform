@@ -21,9 +21,19 @@ install dependencies separately inside an app or commit generated output.
 
 ## Prerequisites
 
-- Node.js 24
+- Node.js 24.19.0 (Active LTS)
 - pnpm 11.22.0
-- Docker with Compose for local PostgreSQL
+- Docker with Compose for local PostgreSQL 18.4
+
+Node.js 26 is a Current release, not an LTS release. Use the repository's
+`.nvmrc` or `.node-version` before installing dependencies:
+
+```bash
+nvm install 24.19.0
+nvm use 24.19.0
+node --version
+pnpm --version
+```
 
 ## Start locally
 
@@ -125,6 +135,9 @@ a workspace. In particular:
 - record database, contract, and significant architecture decisions in
   `docs/adrs/`.
 
-Repository maintainers should also complete the one-time history cleanup in
-`docs/runbooks/git-history-cleanup.md`; a normal cleanup commit prevents new
-artifact commits but cannot remove dependency blobs from old commits.
+The one-time history cleanup is complete. Do not merge branches based on the
+pre-cleanup history; follow `docs/runbooks/git-history-cleanup.md` if an old
+clone or branch is discovered.
+
+The supported runtime and dependency policy is documented in
+`docs/architecture/technology-baseline.md`.

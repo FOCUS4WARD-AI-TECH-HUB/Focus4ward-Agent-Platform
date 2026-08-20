@@ -6,15 +6,20 @@ documentation explicitly says otherwise.
 
 ## Prerequisites
 
-- Node.js 24
+- Node.js 24.19.0 (Active LTS)
 - pnpm 11.22.0
-- Docker with Compose (for database-backed development)
+- Docker with Compose (for PostgreSQL 18.4 development)
+
+Use `.nvmrc` or `.node-version` before installing. Node.js 26 is intentionally
+not supported until it reaches LTS and the repository's dependencies have been
+validated against it.
 
 Install and verify the repository:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm check
+pnpm audit
 ```
 
 For the first install before a lockfile update, use `pnpm install`. Commit
@@ -26,10 +31,12 @@ the resulting root `pnpm-lock.yaml` with the manifest change.
 pnpm dev          # web on :3000 and API on :3001
 pnpm dev:web      # frontend only
 pnpm dev:api      # API only
-pnpm db:up        # local PostgreSQL 17
+pnpm db:up        # local PostgreSQL 18.4
 pnpm db:down      # stop local PostgreSQL
 pnpm check        # lint, typecheck, unit tests, and builds
 pnpm test:e2e     # API end-to-end tests
+pnpm audit        # fail on high/critical dependency advisories
+pnpm versions:check # report newer dependency releases
 ```
 
 Copy `packages/db/.env.example` to `packages/db/.env` if the database URL
@@ -43,6 +50,8 @@ differs from the Compose default. Never commit `.env` files.
 - Agent folders contain agent-specific definitions, not shared runtime code.
 - Add dependencies with a filter, for example
   `pnpm --filter @f4w/api add package-name`.
+- Treat major upgrades as compatibility work: review peer ranges, regenerate
+  the root lockfile, and run the full verification suite.
 - Do not commit `node_modules`, generated Prisma clients, `.next`, `dist`,
   coverage, editor settings, logs, or local secrets.
 - Database, public contract, and major architecture changes require an ADR in
