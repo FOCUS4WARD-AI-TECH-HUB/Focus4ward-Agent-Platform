@@ -2,8 +2,10 @@
   "name": "@f4w/db",
   "version": "0.0.1",
   "private": true,
-  "main": "src/index.ts",
+  "main": "dist/src/index.js",
+  "type": "commonjs",
   "scripts": {
+    "build": "tsc -p tsconfig.json",
     "generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
     "studio": "prisma studio"
