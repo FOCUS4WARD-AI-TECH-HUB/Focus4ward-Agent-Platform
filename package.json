@@ -1,13 +1,30 @@
 {
   "name": "focus4ward-agent-platform",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Focus4ward agent ecosystem control plane",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "turbo run build",
+    "check": "turbo run lint typecheck test build",
+    "dev": "turbo run dev",
+    "dev:api": "turbo run dev --filter=@f4w/api",
+    "dev:web": "turbo run dev --filter=@f4w/web",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f deploy/compose/docker-compose.dev.yml up -d",
+    "db:down": "docker compose -f deploy/compose/docker-compose.dev.yml down"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "devDependencies": {
+    "prettier": "3.6.2",
+    "turbo": "2.8.12"
+  },
+  "engines": {
+    "node": ">=24 <25",
+    "pnpm": "11.22.0"
+  },
   "packageManager": "pnpm@11.22.0"
 }

@@ -1,0 +1,27 @@
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Build, test, and task-runner output
+.next/
+dist/
+coverage/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Generated database client
+packages/db/generated/
+
+# Local configuration and secrets
+.env
+.env.*
+!**/.env.example
+
+# Logs and local tooling
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.code-workspace

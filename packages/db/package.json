@@ -5,10 +5,15 @@
   "main": "dist/src/index.js",
   "type": "commonjs",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.json",
     "generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
-    "studio": "prisma studio"
+    "studio": "prisma studio",
+    "typecheck": "prisma generate && tsc --noEmit"
+  },
+  "types": "dist/src/index.d.ts",
+  "engines": {
+    "node": ">=24 <25"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",
