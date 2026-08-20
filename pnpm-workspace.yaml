@@ -3,7 +3,8 @@ packages:
   - "packages/*"
   - "agents/*"
 
-onlyBuiltDependencies:
-  - "@prisma/engines"
-  - prisma
-  - unrs-resolver
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
+  sharp: true
+  unrs-resolver: true
