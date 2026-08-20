@@ -7,14 +7,18 @@ audit trail.
 
 ## Current status
 
-This repository is an early platform scaffold:
+This repository is an early governed-platform foundation:
 
 - `apps/web` is a Next.js operations-console shell.
-- `apps/api` is a NestJS API with root and database-health endpoints.
-- `packages/db` contains the Prisma schema, generated-client boundary, and the
-  initial PostgreSQL migration.
-- Worker, scheduler, agent definitions, and most shared platform packages are
-  placeholders for planned implementation.
+- `apps/api` is a NestJS API with health and authenticated event-ingestion
+  endpoints.
+- `packages/contracts` owns strict event, action, risk, and lifecycle contracts.
+- `packages/db` owns Drizzle schemas, reviewed SQL migrations, and PostgreSQL
+  safety invariants.
+- `packages/runtime` owns durable event acceptance, workflow transitions, and
+  the `WorkflowEngine` boundary backed by pg-boss.
+- Worker, scheduler, agent definitions, and the remaining platform packages
+  are placeholders for planned implementation.
 
 The repository uses a single pnpm lockfile and a Turborepo task graph. Do not
 install dependencies separately inside an app or commit generated output.
@@ -42,7 +46,8 @@ Run all commands from the repository root:
 ```bash
 pnpm install
 pnpm db:up
-pnpm --filter @f4w/db migrate:dev
+Copy-Item .env.example .env
+pnpm db:migrate
 pnpm dev
 ```
 
@@ -50,10 +55,21 @@ The web app starts on `http://localhost:3000`; the API starts on
 `http://localhost:3001`. The API database check is available at
 `GET http://localhost:3001/v1/health/db`.
 
-The checked-in Compose defaults are used for local development. To use another
-database, copy `packages/db/.env.example` to `packages/db/.env` and change
-`DATABASE_URL`. Production intentionally fails at startup if `DATABASE_URL` is
-missing.
+The checked-in Compose service publishes PostgreSQL on port `5433` by default
+to avoid colliding with a host PostgreSQL installation. Set `POSTGRES_PORT`
+before `pnpm db:up` to override it, and update `DATABASE_URL` to match. Copy
+`.env.example` to `.env`, replace `INTERNAL_API_TOKEN`, and never commit the
+result. Production intentionally fails closed when `DATABASE_URL` or internal
+API authentication is missing.
+
+If this machine has a database volume from the previous Prisma scaffold, read
+[`docs/runbooks/local-database-transition.md`](docs/runbooks/local-database-transition.md)
+before migrating it. The repository never deletes or rewrites an existing
+volume automatically.
+
+Submit canonical internal events to `POST /v1/events` with
+`Authorization: Bearer <INTERNAL_API_TOKEN>`. This endpoint persists control
+plane work only; no provider connector or external action is enabled yet.
 
 ## Root commands
 
@@ -67,7 +83,9 @@ missing.
 | `pnpm typecheck`              | Type-check every implemented workspace         |
 | `pnpm test`                   | Run unit tests                                 |
 | `pnpm test:e2e`               | Run API end-to-end tests                       |
+| `pnpm test:integration`       | Verify durable ingestion against PostgreSQL    |
 | `pnpm check`                  | Run lint, type checks, tests, and builds       |
+| `pnpm db:migrate`             | Apply committed Drizzle migrations             |
 | `pnpm db:up` / `pnpm db:down` | Start or stop local PostgreSQL                 |
 
 Turborepo builds `@f4w/db` before `@f4w/api` because the API declares it as a
@@ -82,9 +100,9 @@ apps/
   worker/              Planned durable agent execution service
   scheduler/           Planned recurring and reconciliation jobs
 packages/
-  db/                  Prisma schema, migrations, and @f4w/db client
-  contracts/           Planned shared API and event contracts
-  runtime/             Planned workflow state machine and inbox/outbox
+  db/                  Drizzle schemas, migrations, and @f4w/db client
+  contracts/           Shared API, event, action, and lifecycle contracts
+  runtime/             Workflow state machine, inbox/outbox, queue boundary
   agent-registry/      Planned versioned agent definitions
   ai-gateway/          Planned centralized model access
   policy-engine/       Planned policy and risk enforcement
@@ -96,7 +114,7 @@ agents/
   a01-lead-intake/     Sprint 1 agent definition placeholder
   a12-daily-brief/     Sprint 1 agent definition placeholder
   a13-inbox-triage/    Sprint 1 agent definition placeholder
-db/                    Reserved database artifacts outside the Prisma package
+db/                    Reserved database artifacts outside the DB package
 deploy/compose/        Local infrastructure definitions
 docs/                  Requirements, architecture, ADRs, and runbooks
 ```
@@ -118,9 +136,11 @@ Trigger (webhook, schedule, or manual request)
   -> audit log and outbox
 ```
 
-The governing requirements are in `docs/`. Prisma is the approved ORM and
-Nginx is the planned reverse proxy. Business systems remain the systems of
-record; PostgreSQL stores control-plane state.
+The governing requirements are in `docs/`. Drizzle ORM plus `node-postgres` is
+the approved data-access stack; pg-boss is accessed only through the runtime's
+`WorkflowEngine` interface. Business systems remain the systems of record;
+PostgreSQL stores control-plane state. See
+`docs/adrs/0001-stage-1-runtime-and-data-access.md` for the locked decision.
 
 ## Team conventions
 
@@ -130,7 +150,7 @@ a workspace. In particular:
 - use pnpm only and commit the root `pnpm-lock.yaml`;
 - use `@f4w/*` names for internal workspaces;
 - keep shared code in `packages/`, not in an agent folder;
-- never commit dependencies, build output, generated Prisma code, editor
+- never commit dependencies, build output, generated code, editor
   state, or `.env` files; and
 - record database, contract, and significant architecture decisions in
   `docs/adrs/`.

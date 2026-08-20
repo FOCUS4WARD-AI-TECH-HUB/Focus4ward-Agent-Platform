@@ -7,15 +7,13 @@ engineStrict: true
 saveExact: true
 sharedWorkspaceLockfile: true
 strictPeerDependencies: true
+autoInstallPeers: false
 minimumReleaseAge: 1440
 
 overrides:
-  # Prisma 7.9.1 pins vulnerable deepmerge-ts 7.1.5. Remove this override
-  # when @prisma/config depends on deepmerge-ts >=8.0.0.
-  deepmerge-ts: 8.0.1
+  "@esbuild-kit/core-utils>esbuild": 0.25.0
 
 allowBuilds:
-  "@prisma/engines": true
-  prisma: true
+  esbuild: true
   sharp: true
   unrs-resolver: true

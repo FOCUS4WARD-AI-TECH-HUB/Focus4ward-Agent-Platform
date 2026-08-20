@@ -1,0 +1,30 @@
+{
+  "name": "@f4w/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test dist/**/*.spec.js",
+    "test:integration": "pnpm build && node dist/event-inbox.integration.js"
+  },
+  "engines": {
+    "node": ">=24.19.0 <25"
+  },
+  "dependencies": {
+    "@f4w/contracts": "workspace:*",
+    "@f4w/db": "workspace:*",
+    "drizzle-orm": "0.45.2",
+    "pg-boss": "12.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "6.0.3"
+  }
+}
