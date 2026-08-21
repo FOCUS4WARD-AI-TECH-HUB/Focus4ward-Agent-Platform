@@ -15,11 +15,13 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       DATABASE_URL: postgresql://f4w:f4w_ci_password@127.0.0.1:5432/f4w_ci
       INTERNAL_API_TOKEN: ci-only-internal-token
       DEPLOYMENT_ENV: ci
+      CONSOLE_AUTH_MODE: test
+      API_BASE_URL: http://127.0.0.1:3001
     services:
       postgres:
         image: postgres:18.4
@@ -51,6 +53,9 @@ jobs:
       - name: Audit dependencies
         run: pnpm audit --audit-level moderate
 
+      - name: Verify formatting
+        run: pnpm format:check
+
       - name: Apply database migrations
         run: pnpm db:migrate
 
@@ -61,4 +66,29 @@ jobs:
         run: pnpm check
 
       - name: Verify API contract
-        run: pnpm test:e2e -- --runInBand
+        run: pnpm --filter @f4w/api exec jest --config ./test/jest-e2e.json --runInBand
+
+      - name: Install Playwright browser
+        run: pnpm --filter @f4w/web exec playwright install --with-deps chromium
+
+      - name: Verify web journeys and accessibility
+        run: pnpm --filter @f4w/web test:e2e --project=chromium
+
+      - name: Build console container
+        run: docker build -f deploy/docker/web.Dockerfile -t focus4ward-operations-console:ci .
+
+      - name: Smoke test console container
+        run: |
+          docker run -d --rm --name f4w-console-smoke -p 4400:3000 \
+            -e DEPLOYMENT_ENV=ci \
+            -e CONSOLE_AUTH_MODE=test \
+            -e API_BASE_URL=http://host.docker.internal:3001 \
+            -e INTERNAL_API_TOKEN=ci-only-internal-token \
+            --add-host host.docker.internal:host-gateway \
+            focus4ward-operations-console:ci
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:4400/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs f4w-console-smoke
+          exit 1

@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { EventInboxService } from "./event-inbox.service";
 import { OutboxDispatcher } from "./outbox-dispatcher";
 import { PgBossWorkflowEngine } from "./pg-boss-workflow-engine";
+import { RunQueryService } from "./run-query.service";
 
 const databaseUrl =
   process.env.DATABASE_URL ??
@@ -90,6 +91,7 @@ async function main(): Promise<void> {
       source_account: "local",
       source_object_id: suffix,
       dedupe_key: `synthetic:${suffix}`,
+      correlation_id: `correlation:${suffix}`,
       schema_version: "1.0",
       payload_ref: `memory://${suffix}`,
       payload_sha256: "b".repeat(64),
@@ -159,6 +161,34 @@ async function main(): Promise<void> {
     assert.equal(persistedEvents.length, 1);
     assert.equal(persistedRuns.length, 1);
     assert.equal(persistedSteps.length, 1);
+
+    const runQueries = new RunQueryService(connection.database);
+    const filteredRuns = await runQueries.list({
+      limit: 10,
+      agent_id: agentId,
+      owner: "platform-engineering",
+      correlation_id: `correlation:${suffix}`,
+      started_from: new Date(Date.now() - 60_000).toISOString(),
+      started_to: new Date(Date.now() + 60_000).toISOString(),
+    });
+    assert.equal(filteredRuns.items.length, 1);
+    assert.equal(filteredRuns.items[0]?.runId, runId);
+
+    const redactedDetail = await runQueries.get(runId, false);
+    assert.deepEqual(redactedDetail.redactedFields, [
+      "run.errorDetail",
+      "audit[].detail",
+    ]);
+    assert.equal(redactedDetail.run.errorDetail, null);
+
+    const overview = await runQueries.overview(
+      "24h",
+      new Date(Date.now() + 1_000),
+    );
+    assert.ok(overview.totals.runs >= 1);
+    assert.ok(overview.totals.active >= 1);
+    assert.ok(overview.byAgent.some((agent) => agent.agentId === agentId));
+    assert.ok(overview.recentRuns.some((run) => run.runId === runId));
 
     const actionHash = "d".repeat(64);
     const [approval] = await connection.database

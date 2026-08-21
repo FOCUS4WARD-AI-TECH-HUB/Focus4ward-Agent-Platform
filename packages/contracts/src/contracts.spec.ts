@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hashProtectedAction } from "./actions";
 import { CanonicalEventSchema } from "./events";
-import { RunListQuerySchema } from "./runs";
+import { OperationsOverviewResponseSchema } from "./operations";
+import { RunListQuerySchema, RunListResponseSchema } from "./runs";
 
 const validEvent = {
   event_id: "evt_01JTEST",
@@ -62,7 +63,54 @@ test("run list queries are bounded and reject unknown filters", () => {
   assert.deepEqual(RunListQuerySchema.parse({ limit: "25" }), { limit: 25 });
   assert.equal(RunListQuerySchema.safeParse({ limit: 101 }).success, false);
   assert.equal(
-    RunListQuerySchema.safeParse({ owner: "unknown" }).success,
+    RunListQuerySchema.safeParse({ unexpected: "unknown" }).success,
     false,
+  );
+  assert.equal(
+    RunListQuerySchema.safeParse({
+      started_from: "2026-08-21T12:00:00Z",
+      started_to: "2026-08-20T12:00:00Z",
+    }).success,
+    false,
+  );
+  assert.equal(
+    RunListQuerySchema.safeParse({ correlation_id: "x".repeat(257) }).success,
+    false,
+  );
+});
+
+test("operational API responses require complete typed records", () => {
+  assert.equal(
+    RunListResponseSchema.safeParse({ items: [], next_cursor: null }).success,
+    true,
+  );
+  assert.equal(
+    OperationsOverviewResponseSchema.safeParse({
+      generatedAt: "2026-08-21T12:00:00.000Z",
+      window: "24h",
+      totals: {
+        runs: 3,
+        active: 1,
+        completed: 1,
+        failed: 1,
+        waitingApproval: 0,
+      },
+      byState: [
+        { state: "PROCESSING", count: 1 },
+        { state: "COMPLETED", count: 1 },
+        { state: "FAILED", count: 1 },
+      ],
+      byAgent: [
+        {
+          agentId: "operations-agent",
+          agentName: "Operations agent",
+          count: 3,
+          active: 1,
+          failed: 1,
+        },
+      ],
+      recentRuns: [],
+    }).success,
+    true,
   );
 });

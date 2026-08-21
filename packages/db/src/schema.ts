@@ -59,15 +59,19 @@ const auditColumns = {
     .notNull(),
 };
 
-export const agentDefinitions = runtimeSchema.table("agent_definition", {
-  agentId: text("agent_id").primaryKey(),
-  name: text("name").notNull(),
-  ownerName: text("owner_name").notNull(),
-  escalationOwner: text("escalation_owner"),
-  riskTier: agentRiskTier("risk_tier").notNull(),
-  active: boolean("active").default(false).notNull(),
-  ...auditColumns,
-});
+export const agentDefinitions = runtimeSchema.table(
+  "agent_definition",
+  {
+    agentId: text("agent_id").primaryKey(),
+    name: text("name").notNull(),
+    ownerName: text("owner_name").notNull(),
+    escalationOwner: text("escalation_owner"),
+    riskTier: agentRiskTier("risk_tier").notNull(),
+    active: boolean("active").default(false).notNull(),
+    ...auditColumns,
+  },
+  (table) => [index("agent_definition_owner_idx").on(table.ownerName)],
+);
 
 export const agentVersions = runtimeSchema.table(
   "agent_version",
@@ -193,6 +197,11 @@ export const workflowRuns = runtimeSchema.table(
       table.agentVersionId,
     ),
     index("workflow_run_operations_idx").on(table.state, table.startedAt),
+    index("workflow_run_agent_started_idx").on(
+      table.agentVersionId,
+      table.startedAt,
+    ),
+    index("workflow_run_correlation_idx").on(table.correlationId),
   ],
 );
 

@@ -1,12 +1,16 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { db } from '@f4w/db';
 import { EventInboxService, RunQueryService } from '@f4w/runtime';
 import { AppController } from './app.controller';
+import { ApiExceptionFilter } from './api-exception.filter';
+import { OidcTokenVerifier, OperationalAccessGuard } from './authentication';
 import { AppService } from './app.service';
 import { DatabaseLifecycle } from './database.lifecycle';
 import { EventsController } from './events.controller';
 import { HealthController } from './health.controller';
 import { InternalServiceGuard } from './internal-service.guard';
+import { OperationsController } from './operations.controller';
 import { RunsController } from './runs.controller';
 
 @Module({
@@ -15,12 +19,19 @@ import { RunsController } from './runs.controller';
     AppController,
     EventsController,
     HealthController,
+    OperationsController,
     RunsController,
   ],
   providers: [
     AppService,
     DatabaseLifecycle,
     InternalServiceGuard,
+    OidcTokenVerifier,
+    OperationalAccessGuard,
+    {
+      provide: APP_FILTER,
+      useClass: ApiExceptionFilter,
+    },
     {
       provide: EventInboxService,
       useFactory: () => new EventInboxService(db),

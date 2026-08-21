@@ -1,5 +1,18 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
+  "globalEnv": [
+    "API_BASE_URL",
+    "APP_BASE_URL",
+    "AUTH0_AUDIENCE",
+    "AUTH0_CLIENT_ID",
+    "AUTH0_CLIENT_SECRET",
+    "AUTH0_DOMAIN",
+    "AUTH0_ROLES_CLAIM",
+    "AUTH0_SECRET",
+    "CONSOLE_AUTH_MODE",
+    "DEPLOYMENT_ENV",
+    "INTERNAL_API_TOKEN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

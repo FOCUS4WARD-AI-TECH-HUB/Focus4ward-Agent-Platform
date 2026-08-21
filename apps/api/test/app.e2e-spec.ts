@@ -8,6 +8,42 @@ import {
   EventInboxService,
   RunQueryService,
 } from '@f4w/runtime';
+import { OidcTokenVerifier } from './../src/authentication';
+import {
+  ApiErrorSchema,
+  OperationsOverviewResponseSchema,
+} from '@f4w/contracts';
+
+const runId = 'e1b99518-d71b-4522-8090-d3e3291bfa14';
+const runSummary = {
+  runId,
+  eventId: 'evt_e2e',
+  eventType: 'synthetic.platform.ready',
+  agentId: 'operations-agent',
+  agentName: 'Operations agent',
+  agentOwner: 'Platform Engineering',
+  agentVersion: 1,
+  state: 'COMPLETED',
+  riskTier: 'TIER_2_INTERNAL_EFFECT',
+  correlationId: 'corr-e2e',
+  startedAt: '2026-08-21T09:00:00.000Z',
+  completedAt: '2026-08-21T09:00:01.000Z',
+  errorClass: null,
+} as const;
+
+const runDetail = {
+  run: {
+    ...runSummary,
+    source: 'e2e-test',
+    currentSourceRevision: 'rev-1',
+    errorDetail: null,
+  },
+  steps: [],
+  approvals: [],
+  actions: [],
+  audit: [],
+  redactedFields: [],
+};
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -15,17 +51,66 @@ describe('AppController (e2e)', () => {
     accept: jest.fn().mockResolvedValue({
       event_id: 'evt_e2e',
       disposition: 'ACCEPTED',
-      run_ids: ['e1b99518-d71b-4522-8090-d3e3291bfa14'],
+      run_ids: [runId],
     }),
   };
   const runQueries = {
     list: jest.fn().mockResolvedValue({ items: [], next_cursor: null }),
-    get: jest.fn().mockResolvedValue({
-      run: { runId: 'e1b99518-d71b-4522-8090-d3e3291bfa14' },
-      steps: [],
-      approvals: [],
-      actions: [],
-      audit: [],
+    get: jest.fn().mockResolvedValue(runDetail),
+    overview: jest.fn().mockResolvedValue({
+      generatedAt: '2026-08-21T10:00:00.000Z',
+      window: '24h',
+      totals: {
+        runs: 1,
+        active: 0,
+        completed: 1,
+        failed: 0,
+        waitingApproval: 0,
+      },
+      byState: [{ state: 'COMPLETED', count: 1 }],
+      byAgent: [
+        {
+          agentId: 'operations-agent',
+          agentName: 'Operations agent',
+          count: 1,
+          failed: 0,
+          active: 0,
+        },
+      ],
+      recentRuns: [runSummary],
+    }),
+  };
+  const oidc = {
+    verify: jest.fn(async (token: string) => {
+      if (token === 'read-token') {
+        return {
+          authType: 'oidc' as const,
+          subject: 'auth0|reader',
+          permissions: new Set(['operations:read', 'runs:read']),
+          roles: ['read-only'],
+        };
+      }
+      if (token === 'sensitive-token') {
+        return {
+          authType: 'oidc' as const,
+          subject: 'auth0|auditor',
+          permissions: new Set([
+            'operations:read',
+            'runs:read',
+            'runs:read:sensitive',
+          ]),
+          roles: ['auditor'],
+        };
+      }
+      if (token === 'runs-only-token') {
+        return {
+          authType: 'oidc' as const,
+          subject: 'auth0|runs-only',
+          permissions: new Set(['runs:read']),
+          roles: ['read-only'],
+        };
+      }
+      return Promise.reject(new Error('invalid token'));
     }),
   };
 
@@ -38,6 +123,8 @@ describe('AppController (e2e)', () => {
       .useValue(eventInbox)
       .overrideProvider(RunQueryService)
       .useValue(runQueries)
+      .overrideProvider(OidcTokenVerifier)
+      .useValue(oidc)
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -88,7 +175,7 @@ describe('AppController (e2e)', () => {
       .expect({
         event_id: 'evt_e2e',
         disposition: 'ACCEPTED',
-        run_ids: ['e1b99518-d71b-4522-8090-d3e3291bfa14'],
+        run_ids: [runId],
       });
   });
 
@@ -127,17 +214,73 @@ describe('AppController (e2e)', () => {
       .expect({ items: [], next_cursor: null });
   });
 
+  it('/v1/runs accepts an OIDC principal with runs:read', () => {
+    return request(app.getHttpServer())
+      .get('/v1/runs?agent_id=operations-agent&owner=Platform%20Engineering')
+      .set('Authorization', 'Bearer read-token')
+      .expect(200)
+      .expect({ items: [], next_cursor: null });
+  });
+
+  it('/v1/runs rejects invalid OIDC tokens', () => {
+    return request(app.getHttpServer())
+      .get('/v1/runs')
+      .set('Authorization', 'Bearer invalid-token')
+      .expect(401);
+  });
+
   it('/v1/runs/:runId validates and returns a run detail', () => {
     return request(app.getHttpServer())
-      .get('/v1/runs/e1b99518-d71b-4522-8090-d3e3291bfa14')
+      .get(`/v1/runs/${runId}`)
       .set('Authorization', 'Bearer e2e-internal-token')
       .expect(200)
-      .expect({
-        run: { runId: 'e1b99518-d71b-4522-8090-d3e3291bfa14' },
-        steps: [],
-        approvals: [],
-        actions: [],
-        audit: [],
+      .expect(runDetail);
+  });
+
+  it('/v1/runs/:runId requests redacted detail for basic readers', async () => {
+    await request(app.getHttpServer())
+      .get(`/v1/runs/${runId}`)
+      .set('Authorization', 'Bearer read-token')
+      .expect(200);
+    expect(runQueries.get).toHaveBeenLastCalledWith(runId, false);
+  });
+
+  it('/v1/runs/:runId requests sensitive detail for auditors', async () => {
+    await request(app.getHttpServer())
+      .get(`/v1/runs/${runId}`)
+      .set('Authorization', 'Bearer sensitive-token')
+      .expect(200);
+    expect(runQueries.get).toHaveBeenLastCalledWith(runId, true);
+  });
+
+  it('/v1/operations/overview enforces operations:read', () => {
+    return request(app.getHttpServer())
+      .get('/v1/operations/overview?window=24h')
+      .set('Authorization', 'Bearer read-token')
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = response.body;
+        expect(OperationsOverviewResponseSchema.parse(body).totals.runs).toBe(
+          1,
+        );
+      });
+  });
+
+  it('/v1/operations/overview rejects invalid windows', () => {
+    return request(app.getHttpServer())
+      .get('/v1/operations/overview?window=1h')
+      .set('Authorization', 'Bearer read-token')
+      .expect(400);
+  });
+
+  it('/v1/operations/overview rejects missing permissions', () => {
+    return request(app.getHttpServer())
+      .get('/v1/operations/overview')
+      .set('Authorization', 'Bearer runs-only-token')
+      .expect(403)
+      .expect((response) => {
+        const body: unknown = response.body;
+        expect(ApiErrorSchema.parse(body).code).toBe('FORBIDDEN');
       });
   });
 
