@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: f4w_dev_password
       POSTGRES_DB: f4w_dev
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - f4w_postgres18_dev_data:/var/lib/postgresql
     healthcheck:

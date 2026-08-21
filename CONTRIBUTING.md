@@ -32,15 +32,19 @@ pnpm dev          # web on :3000 and API on :3001
 pnpm dev:web      # frontend only
 pnpm dev:api      # API only
 pnpm db:up        # local PostgreSQL 18.4
+pnpm db:migrate   # apply committed Drizzle migrations
 pnpm db:down      # stop local PostgreSQL
 pnpm check        # lint, typecheck, unit tests, and builds
 pnpm test:e2e     # API end-to-end tests
+pnpm test:integration # PostgreSQL durability and invariant checks
 pnpm audit        # fail on high/critical dependency advisories
 pnpm versions:check # report newer dependency releases
 ```
 
-Copy `packages/db/.env.example` to `packages/db/.env` if the database URL
-differs from the Compose default. Never commit `.env` files.
+Copy `.env.example` to `.env` and replace its local internal API token. The
+Compose database is published on port `5433` by default; set `POSTGRES_PORT`
+and update `DATABASE_URL` together if that port is unavailable. Never commit
+`.env` files.
 
 ## Workspace rules
 
@@ -52,7 +56,7 @@ differs from the Compose default. Never commit `.env` files.
   `pnpm --filter @f4w/api add package-name`.
 - Treat major upgrades as compatibility work: review peer ranges, regenerate
   the root lockfile, and run the full verification suite.
-- Do not commit `node_modules`, generated Prisma clients, `.next`, `dist`,
+- Do not commit `node_modules`, generated clients, `.next`, `dist`,
   coverage, editor settings, logs, or local secrets.
 - Database, public contract, and major architecture changes require an ADR in
   `docs/adrs/`.
