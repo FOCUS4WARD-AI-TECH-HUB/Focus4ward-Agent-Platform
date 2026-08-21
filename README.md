@@ -17,8 +17,10 @@ This repository is an early governed-platform foundation:
   safety invariants.
 - `packages/runtime` owns durable event acceptance, workflow transitions, and
   the `WorkflowEngine` boundary backed by pg-boss.
-- Worker, scheduler, agent definitions, and the remaining platform packages
-  are placeholders for planned implementation.
+- `apps/worker` publishes the transactional outbox and runs only explicitly
+  registered processors; the initial readiness processor has no effects.
+- Scheduler, production agent definitions, and the remaining platform
+  packages are placeholders for planned implementation.
 
 The repository uses a single pnpm lockfile and a Turborepo task graph. Do not
 install dependencies separately inside an app or commit generated output.
@@ -48,12 +50,13 @@ pnpm install
 pnpm db:up
 Copy-Item .env.example .env
 pnpm db:migrate
+pnpm db:seed
 pnpm dev
 ```
 
-The web app starts on `http://localhost:3000`; the API starts on
-`http://localhost:3001`. The API database check is available at
-`GET http://localhost:3001/v1/health/db`.
+The web app starts on `http://localhost:3000`; the API uses `PORT` (default
+`3001`), and the worker runs beside it. API readiness is available at
+`GET /v1/health/ready`.
 
 The checked-in Compose service publishes PostgreSQL on port `5433` by default
 to avoid colliding with a host PostgreSQL installation. Set `POSTGRES_PORT`
@@ -70,6 +73,8 @@ volume automatically.
 Submit canonical internal events to `POST /v1/events` with
 `Authorization: Bearer <INTERNAL_API_TOKEN>`. This endpoint persists control
 plane work only; no provider connector or external action is enabled yet.
+The same internal authentication protects cursor-paginated `GET /v1/runs` and
+bounded `GET /v1/runs/:runId` operational read models for the future console.
 
 ## Root commands
 
@@ -78,6 +83,8 @@ plane work only; no provider connector or external action is enabled yet.
 | `pnpm dev`                    | Run all implemented development servers        |
 | `pnpm dev:web`                | Run only the Next.js app                       |
 | `pnpm dev:api`                | Run only the NestJS API                        |
+| `pnpm dev:backend`            | Run API and durable worker together            |
+| `pnpm dev:worker`             | Run only the durable worker                    |
 | `pnpm build`                  | Build packages in dependency order             |
 | `pnpm lint`                   | Lint every workspace that provides a lint task |
 | `pnpm typecheck`              | Type-check every implemented workspace         |
@@ -86,6 +93,7 @@ plane work only; no provider connector or external action is enabled yet.
 | `pnpm test:integration`       | Verify durable ingestion against PostgreSQL    |
 | `pnpm check`                  | Run lint, type checks, tests, and builds       |
 | `pnpm db:migrate`             | Apply committed Drizzle migrations             |
+| `pnpm db:seed`                | Idempotently seed local readiness data         |
 | `pnpm db:up` / `pnpm db:down` | Start or stop local PostgreSQL                 |
 
 Turborepo builds `@f4w/db` before `@f4w/api` because the API declares it as a
@@ -97,7 +105,7 @@ workspace dependency. CI uses the same `pnpm check` command as developers.
 apps/
   web/                 Next.js operations and approval console
   api/                 NestJS API and provider-webhook entry point
-  worker/              Planned durable agent execution service
+  worker/              Durable outbox and registered agent processors
   scheduler/           Planned recurring and reconciliation jobs
 packages/
   db/                  Drizzle schemas, migrations, and @f4w/db client

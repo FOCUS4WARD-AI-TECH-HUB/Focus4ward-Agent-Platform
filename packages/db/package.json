@@ -14,6 +14,7 @@
     "generate": "drizzle-kit generate",
     "migrate": "node scripts/migrate.mjs",
     "migrate:check": "drizzle-kit check",
+    "seed:dev": "pnpm build && node dist/seed-dev.js",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

@@ -41,6 +41,7 @@ docker compose -f deploy/compose/docker-compose.dev.yml down --volumes
 pnpm db:up
 Copy-Item .env.example .env
 pnpm db:migrate
+pnpm db:seed
 pnpm test:integration
 ```
 

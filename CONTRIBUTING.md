@@ -28,16 +28,19 @@ the resulting root `pnpm-lock.yaml` with the manifest change.
 ## Common commands
 
 ```bash
-pnpm dev          # web on :3000 and API on :3001
+pnpm dev          # web, API, and durable worker
 pnpm dev:web      # frontend only
 pnpm dev:api      # API only
+pnpm dev:backend  # API and worker
+pnpm dev:worker   # worker only
 pnpm db:up        # local PostgreSQL 18.4
 pnpm db:migrate   # apply committed Drizzle migrations
+pnpm db:seed      # idempotent local readiness seed
 pnpm db:down      # stop local PostgreSQL
 pnpm check        # lint, typecheck, unit tests, and builds
 pnpm test:e2e     # API end-to-end tests
 pnpm test:integration # PostgreSQL durability and invariant checks
-pnpm audit        # fail on high/critical dependency advisories
+pnpm audit        # fail on moderate/high/critical advisories
 pnpm versions:check # report newer dependency releases
 ```
 

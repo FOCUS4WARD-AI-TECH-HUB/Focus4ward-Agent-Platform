@@ -12,6 +12,13 @@ import {
 } from "@f4w/db";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 
+export class EventConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventConflictError";
+  }
+}
+
 export class EventInboxService {
   constructor(private readonly database: Database) {}
 
@@ -57,13 +64,13 @@ export class EventInboxService {
           .limit(1);
 
         if (!existing) {
-          throw new Error(
+          throw new EventConflictError(
             `Event id collision for ${event.event_id}; the dedupe identity does not match`,
           );
         }
 
         if (existing.payloadSha256 !== event.payload_sha256) {
-          throw new Error(
+          throw new EventConflictError(
             `Dedupe collision for ${event.source}/${event.dedupe_key}; payload hash changed`,
           );
         }
