@@ -224,6 +224,7 @@ async function main(): Promise<void> {
       (error: unknown) => databaseErrorCode(error) === "55000",
     );
 
+    const deliveryQueue = `integration.outbox.${suffix}`;
     engine = new PgBossWorkflowEngine(databaseUrl);
     await engine.start();
     let resolveDelivery: (() => void) | undefined;
@@ -235,17 +236,25 @@ async function main(): Promise<void> {
         10_000,
       );
     });
-    await engine.register<{ runId: string }>(
-      "workflow.run.created",
-      async (payload) => {
-        if (payload.runId === runId) {
-          if (deliveryTimeout) {
-            clearTimeout(deliveryTimeout);
-          }
-          resolveDelivery?.();
+    await engine.register<{ runId: string }>(deliveryQueue, async (payload) => {
+      if (payload.runId === runId) {
+        if (deliveryTimeout) {
+          clearTimeout(deliveryTimeout);
         }
-      },
-    );
+        resolveDelivery?.();
+      }
+    });
+
+    const [deliveryOutbox] = await connection.database
+      .insert(outboxEvents)
+      .values({
+        eventType: deliveryQueue,
+        aggregateType: "integration_test",
+        aggregateId: runId,
+        payload: { runId },
+      })
+      .returning({ outboxId: outboxEvents.outboxId });
+    assert.ok(deliveryOutbox);
 
     await new OutboxDispatcher(connection.database, engine).dispatchBatch(100);
     await delivered;
@@ -253,7 +262,7 @@ async function main(): Promise<void> {
     const [published] = await connection.database
       .select({ publishedAt: outboxEvents.publishedAt })
       .from(outboxEvents)
-      .where(eq(outboxEvents.aggregateId, runId))
+      .where(eq(outboxEvents.outboxId, deliveryOutbox.outboxId))
       .limit(1);
     assert.ok(published?.publishedAt);
 

@@ -75,6 +75,8 @@ Submit canonical internal events to `POST /v1/events` with
 plane work only; no provider connector or external action is enabled yet.
 The same internal authentication protects cursor-paginated `GET /v1/runs` and
 bounded `GET /v1/runs/:runId` operational read models for the future console.
+For the complete team acceptance procedure and copy-paste API smoke test, use
+[`docs/runbooks/backend-api-testing.md`](docs/runbooks/backend-api-testing.md).
 
 ## Root commands
 

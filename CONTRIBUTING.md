@@ -49,6 +49,10 @@ Compose database is published on port `5433` by default; set `POSTGRES_PORT`
 and update `DATABASE_URL` together if that port is unavailable. Never commit
 `.env` files.
 
+Before handing backend work to another team member, complete
+[`docs/runbooks/backend-api-testing.md`](docs/runbooks/backend-api-testing.md)
+and include its test-report fields in the handoff.
+
 ## Workspace rules
 
 - Deployable services live in `apps/`.
