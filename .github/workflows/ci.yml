@@ -16,12 +16,30 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://f4w:f4w_ci_password@127.0.0.1:5432/f4w_ci
+      INTERNAL_API_TOKEN: ci-only-internal-token
+      DEPLOYMENT_ENV: ci
+    services:
+      postgres:
+        image: postgres:18.4
+        env:
+          POSTGRES_USER: f4w
+          POSTGRES_PASSWORD: f4w_ci_password
+          POSTGRES_DB: f4w_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U f4w -d f4w_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Install pnpm and Node.js
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@84cb39b217b10273981911c288cd62326dc7c6d2 # v2.0.2
         with:
           runtime: node@24.19.0
           cache: true
@@ -31,7 +49,16 @@ jobs:
         run: pnpm install --frozen-lockfile --strict-peer-dependencies
 
       - name: Audit dependencies
-        run: pnpm audit --audit-level high
+        run: pnpm audit --audit-level moderate
+
+      - name: Apply database migrations
+        run: pnpm db:migrate
+
+      - name: Verify runtime against PostgreSQL
+        run: pnpm test:integration
 
       - name: Verify workspaces
         run: pnpm check
+
+      - name: Verify API contract
+        run: pnpm test:e2e -- --runInBand

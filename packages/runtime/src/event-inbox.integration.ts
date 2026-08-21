@@ -8,12 +8,15 @@ import {
   approvalRequests,
   createDatabase,
   eventInbox,
+  outboxEvents,
   triggerSubscriptions,
   workflowRuns,
   workflowSteps,
 } from "@f4w/db";
 import { eq } from "drizzle-orm";
 import { EventInboxService } from "./event-inbox.service";
+import { OutboxDispatcher } from "./outbox-dispatcher";
+import { PgBossWorkflowEngine } from "./pg-boss-workflow-engine";
 
 const databaseUrl =
   process.env.DATABASE_URL ??
@@ -47,6 +50,7 @@ const now = new Date().toISOString();
 
 async function main(): Promise<void> {
   let connection = openDatabase();
+  let engine: PgBossWorkflowEngine | undefined;
 
   try {
     await connection.database.insert(agentDefinitions).values({
@@ -220,10 +224,53 @@ async function main(): Promise<void> {
       (error: unknown) => databaseErrorCode(error) === "55000",
     );
 
+    const deliveryQueue = `integration.outbox.${suffix}`;
+    engine = new PgBossWorkflowEngine(databaseUrl);
+    await engine.start();
+    let resolveDelivery: (() => void) | undefined;
+    let deliveryTimeout: NodeJS.Timeout | undefined;
+    const delivered = new Promise<void>((resolve, reject) => {
+      resolveDelivery = resolve;
+      deliveryTimeout = setTimeout(
+        () => reject(new Error("Timed out waiting for the pg-boss delivery")),
+        10_000,
+      );
+    });
+    await engine.register<{ runId: string }>(deliveryQueue, async (payload) => {
+      if (payload.runId === runId) {
+        if (deliveryTimeout) {
+          clearTimeout(deliveryTimeout);
+        }
+        resolveDelivery?.();
+      }
+    });
+
+    const [deliveryOutbox] = await connection.database
+      .insert(outboxEvents)
+      .values({
+        eventType: deliveryQueue,
+        aggregateType: "integration_test",
+        aggregateId: runId,
+        payload: { runId },
+      })
+      .returning({ outboxId: outboxEvents.outboxId });
+    assert.ok(deliveryOutbox);
+
+    await new OutboxDispatcher(connection.database, engine).dispatchBatch(100);
+    await delivered;
+
+    const [published] = await connection.database
+      .select({ publishedAt: outboxEvents.publishedAt })
+      .from(outboxEvents)
+      .where(eq(outboxEvents.outboxId, deliveryOutbox.outboxId))
+      .limit(1);
+    assert.ok(published?.publishedAt);
+
     console.log(
-      "Integration passed: durable idempotent ingestion and database guards verified.",
+      "Integration passed: durable ingestion, guards, outbox, and pg-boss delivery verified.",
     );
   } finally {
+    await engine?.stop();
     await connection.pool.end();
   }
 }

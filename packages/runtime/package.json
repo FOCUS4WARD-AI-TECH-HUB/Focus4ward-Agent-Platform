@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "node --test dist/**/*.spec.js",
-    "test:integration": "pnpm build && node dist/event-inbox.integration.js"
+    "test:integration": "node dist/event-inbox.integration.js"
   },
   "engines": {
     "node": ">=24.19.0 <25"

@@ -12,7 +12,12 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "build"]
+    },
+    "test:integration": {
+      "dependsOn": ["^build", "build"],
+      "cache": false,
+      "env": ["DATABASE_URL", "DEPLOYMENT_ENV"]
     },
     "test:e2e": {
       "dependsOn": ["^build"],
@@ -22,6 +27,7 @@
       "dependsOn": ["build"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     }

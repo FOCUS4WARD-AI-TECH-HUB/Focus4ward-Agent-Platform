@@ -2,12 +2,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   HttpCode,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import { CanonicalEventSchema } from '@f4w/contracts';
-import { EventInboxService } from '@f4w/runtime';
+import { EventConflictError, EventInboxService } from '@f4w/runtime';
 import { InternalServiceGuard } from './internal-service.guard';
 
 @Controller('v1/events')
@@ -26,6 +27,13 @@ export class EventsController {
       });
     }
 
-    return this.eventInbox.accept(parsed.data);
+    try {
+      return await this.eventInbox.accept(parsed.data);
+    } catch (error) {
+      if (error instanceof EventConflictError) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
   }
 }

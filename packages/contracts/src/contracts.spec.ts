@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hashProtectedAction } from "./actions";
 import { CanonicalEventSchema } from "./events";
+import { RunListQuerySchema } from "./runs";
 
 const validEvent = {
   event_id: "evt_01JTEST",
@@ -54,4 +55,14 @@ test("protected action hashes are independent of object key order", () => {
   });
 
   assert.equal(first, second);
+});
+
+test("run list queries are bounded and reject unknown filters", () => {
+  assert.deepEqual(RunListQuerySchema.parse({}), { limit: 50 });
+  assert.deepEqual(RunListQuerySchema.parse({ limit: "25" }), { limit: 25 });
+  assert.equal(RunListQuerySchema.safeParse({ limit: 101 }).success, false);
+  assert.equal(
+    RunListQuerySchema.safeParse({ owner: "unknown" }).success,
+    false,
+  );
 });
