@@ -12,6 +12,7 @@ import { HealthController } from './health.controller';
 import { InternalServiceGuard } from './internal-service.guard';
 import { OperationsController } from './operations.controller';
 import { RunsController } from './runs.controller';
+import { ApprovalsController } from './approvals.controller';
 
 @Module({
   imports: [],
@@ -21,6 +22,7 @@ import { RunsController } from './runs.controller';
     HealthController,
     OperationsController,
     RunsController,
+    ApprovalsController,
   ],
   providers: [
     AppService,

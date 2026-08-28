@@ -1,0 +1,82 @@
+import { agentDefinitions, agentVersions, triggerSubscriptions } from "@f4w/db";
+import { eq, and, desc } from "drizzle-orm";
+import { db } from "@f4w/db";
+import { z } from "zod";
+
+const AgentDefinitionSchema = z.object({
+  agentId: z.string().min(1).max(255),
+  name: z.string().min(1).max(255),
+  ownerName: z.string().min(1).max(255),
+  escalationOwner: z.string().max(255).optional(),
+  riskTier: z.enum(["TIER_1_OBSERVE_DRAFT", "TIER_2_INTERNAL_EFFECT", "TIER_3_EXTERNAL_SENSITIVE", "TIER_4_MONEY_CONTRACT_LEGAL"]),
+  active: z.boolean().default(false),
+});
+
+export type AgentDefinitionInput = z.infer<typeof AgentDefinitionSchema>;
+
+export class AgentRegistryService {
+  /**
+   * Register a new agent definition
+   */
+  async registerAgent(input: AgentDefinitionInput): Promise<void> {
+    const validated = AgentDefinitionSchema.parse(input);
+    
+    await db.insert(agentDefinitions).values({
+      agentId: validated.agentId,
+      name: validated.name,
+      ownerName: validated.ownerName,
+      escalationOwner: validated.escalationOwner,
+      riskTier: validated.riskTier,
+      active: validated.active,
+    }).onConflictDoNothing();
+  }
+
+  /**
+   * Get an agent definition by ID
+   */
+  async getAgent(agentId: string) {
+    const [agent] = await db
+      .select()
+      .from(agentDefinitions)
+      .where(eq(agentDefinitions.agentId, agentId))
+      .limit(1);
+    
+    return agent;
+  }
+
+  /**
+   * List all agents with optional filtering
+   */
+  async listAgents(filters?: { active?: boolean; ownerName?: string }) {
+    let query = db.select().from(agentDefinitions);
+
+    if (filters?.active !== undefined) {
+      query = query.where(eq(agentDefinitions.active, filters.active));
+    }
+    
+    if (filters?.ownerName) {
+      query = query.where(eq(agentDefinitions.ownerName, filters.ownerName));
+    }
+
+    return await query.orderBy(desc(agentDefinitions.createdAt));
+  }
+
+  /**
+   * Activate or deactivate an agent
+   */
+  async setAgentActive(agentId: string, active: boolean): Promise<void> {
+    await db
+      .update(agentDefinitions)
+      .set({ active })
+      .where(eq(agentDefinitions.agentId, agentId));
+  }
+
+  /**
+   * Delete an agent definition (cascades to versions)
+   */
+  async deleteAgent(agentId: string): Promise<void> {
+    await db
+      .delete(agentDefinitions)
+      .where(eq(agentDefinitions.agentId, agentId));
+  }
+}

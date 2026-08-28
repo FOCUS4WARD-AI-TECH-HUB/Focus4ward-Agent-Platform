@@ -1,0 +1,159 @@
+import { ApprovalRequestService } from "./approval-request.service";
+import { approvalRequests, approvalDecisions } from "@f4w/db";
+import { eq, sql, inArray } from "drizzle-orm";
+import { db } from "@f4w/db";
+import { APPROVAL_DECISIONS } from "@f4w/contracts";
+import { z } from "zod";
+import crypto from "crypto";
+
+const ApprovalDecisionSchema = z.object({
+  approvalId: z.string().uuid(),
+  actor: z.string().min(1).max(255),
+  decision: z.enum(APPROVAL_DECISIONS),
+  comment: z.string().max(2000).optional(),
+  editedOutputRef: z.string().max(255).optional(),
+});
+
+export type ApprovalDecisionInput = z.infer<typeof ApprovalDecisionSchema>;
+
+export class ApprovalWorkflowService {
+  private approvalRequestService: ApprovalRequestService;
+
+  constructor() {
+    this.approvalRequestService = new ApprovalRequestService();
+  }
+
+  /**
+   * Submit an approval decision
+   */
+  async submitDecision(input: ApprovalDecisionInput): Promise<void> {
+    const validated = ApprovalDecisionSchema.parse(input);
+    
+    // Check if request exists and is not expired
+    const request = await this.approvalRequestService.getRequest(validated.approvalId);
+    if (!request) {
+      throw new Error("Approval request not found");
+    }
+
+    const isExpired = await this.approvalRequestService.isExpired(validated.approvalId);
+    if (isExpired) {
+      throw new Error("Approval request has expired");
+    }
+
+    // Check if already decided
+    const existingDecision = await this.getDecision(validated.approvalId);
+    if (existingDecision) {
+      throw new Error("Approval request has already been decided");
+    }
+
+    // Record the decision
+    await this.recordDecision(validated);
+  }
+
+  /**
+   * Get the decision for an approval request
+   */
+  async getDecision(approvalId: string) {
+    const [decision] = await db
+      .select()
+      .from(approvalDecisions)
+      .where(eq(approvalDecisions.approvalId, approvalId))
+      .limit(1);
+
+    return decision;
+  }
+
+  /**
+   * Record an approval decision in the database
+   */
+  private async recordDecision(input: ApprovalDecisionInput): Promise<void> {
+    await db.insert(approvalDecisions).values({
+      decisionId: crypto.randomUUID(),
+      approvalId: input.approvalId,
+      actor: input.actor,
+      decision: input.decision,
+      comment: input.comment,
+      editedOutputRef: input.editedOutputRef,
+    });
+  }
+
+  /**
+   * Escalate an approval request
+   */
+  async escalateRequest(approvalId: string, newRequiredRole: string, reason: string): Promise<void> {
+    await db
+      .update(approvalRequests)
+      .set({
+        requiredRole: newRequiredRole,
+        // Extend expiry time for escalation
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours from now
+      })
+      .where(eq(approvalRequests.approvalId, approvalId));
+  }
+
+  /**
+   * Batch approve multiple requests
+   */
+  async batchApprove(approvalIds: string[], actor: string, comment?: string): Promise<void> {
+    for (const approvalId of approvalIds) {
+      try {
+        await this.submitDecision({
+          approvalId,
+          actor,
+          decision: "APPROVED",
+          comment,
+        });
+      } catch (error) {
+        console.error(`Failed to approve ${approvalId}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Get approval workflow statistics
+   */
+  async getWorkflowStats(runId?: string) {
+    const stats = await this.approvalRequestService.getStats(runId);
+    
+    // Get decision breakdown
+    let decisionQuery = db.select().from(approvalDecisions);
+    
+    if (runId) {
+      const requests = await db
+        .select({ approvalId: approvalRequests.approvalId })
+        .from(approvalRequests)
+        .where(eq(approvalRequests.runId, runId));
+      
+      const requestIds = requests.map(r => r.approvalId);
+      if (requestIds.length > 0) {
+        decisionQuery = decisionQuery.where(inArray(approvalDecisions.approvalId, requestIds));
+      } else {
+        decisionQuery = decisionQuery.where(sql<boolean>`false`);
+      }
+    }
+
+    const decisions = await decisionQuery;
+
+    const decisionBreakdown = decisions.reduce((acc, decision) => {
+      acc[decision.decision] = (acc[decision.decision] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    return {
+      ...stats,
+      decisionBreakdown,
+      averageDecisionTime: this.calculateAverageDecisionTime(decisions),
+    };
+  }
+
+  /**
+   * Calculate average decision time
+   */
+  private calculateAverageDecisionTime(decisions: any[]): number {
+    if (decisions.length === 0) return 0;
+
+    // This would need to be implemented with proper time calculations
+    // For now, return a placeholder
+    return 0;
+  }
+}

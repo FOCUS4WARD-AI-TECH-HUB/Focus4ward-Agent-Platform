@@ -1,0 +1,159 @@
+import { agentVersions, agentDefinitions } from "@f4w/db";
+import { eq, and, desc, sql } from "drizzle-orm";
+import { db } from "@f4w/db";
+import { z } from "zod";
+import crypto from "crypto";
+
+const AgentVersionSchema = z.object({
+  agentId: z.string().min(1).max(255),
+  version: z.number().int().positive(),
+  status: z.enum(["DRAFT", "ACTIVE", "RETIRED"]).default("DRAFT"),
+  definition: z.record(z.unknown()),
+  configHash: z.string().length(64),
+});
+
+export type AgentVersionInput = z.infer<typeof AgentVersionSchema>;
+
+export class AgentVersionService {
+  /**
+   * Create a new agent version
+   */
+  async createVersion(input: AgentVersionInput): Promise<string> {
+    const validated = AgentVersionSchema.parse(input);
+    
+    // Calculate config hash if not provided
+    const configHash = validated.configHash || 
+      crypto.createHash('sha256').update(JSON.stringify(validated.definition)).digest('hex');
+    
+    // Get the next version number if not specified
+    let version = validated.version;
+    if (!version) {
+      const [latest] = await db
+        .select({ version: agentVersions.version })
+        .from(agentVersions)
+        .where(eq(agentVersions.agentId, validated.agentId))
+        .orderBy(desc(agentVersions.version))
+        .limit(1);
+      
+      version = (latest?.version || 0) + 1;
+    }
+
+    const [versionRecord] = await db
+      .insert(agentVersions)
+      .values({
+        agentVersionId: crypto.randomUUID(),
+        agentId: validated.agentId,
+        version,
+        status: validated.status,
+        definition: validated.definition,
+        configHash,
+      })
+      .returning();
+
+    return versionRecord.agentVersionId;
+  }
+
+  /**
+   * Get a specific agent version
+   */
+  async getVersion(agentVersionId: string) {
+    const [version] = await db
+      .select({
+        version: agentVersions,
+        agent: agentDefinitions,
+      })
+      .from(agentVersions)
+      .innerJoin(
+        agentDefinitions,
+        eq(agentVersions.agentId, agentDefinitions.agentId)
+      )
+      .where(eq(agentVersions.agentVersionId, agentVersionId))
+      .limit(1);
+
+    return version;
+  }
+
+  /**
+   * Get the active version for an agent
+   */
+  async getActiveVersion(agentId: string) {
+    const [version] = await db
+      .select()
+      .from(agentVersions)
+      .where(
+        and(
+          eq(agentVersions.agentId, agentId),
+          eq(agentVersions.status, "ACTIVE")
+        )
+      )
+      .orderBy(desc(agentVersions.version))
+      .limit(1);
+
+    return version;
+  }
+
+  /**
+   * List all versions for an agent
+   */
+  async listVersions(agentId: string, filters?: { status?: string }) {
+    let query = db
+      .select()
+      .from(agentVersions)
+      .where(eq(agentVersions.agentId, agentId));
+
+    if (filters?.status) {
+      query = query.where(eq(agentVersions.status, filters.status as any));
+    }
+
+    return await query.orderBy(desc(agentVersions.version));
+  }
+
+  /**
+   * Activate a specific version (deactivates others)
+   */
+  async activateVersion(agentVersionId: string): Promise<void> {
+    const version = await this.getVersion(agentVersionId);
+    if (!version) {
+      throw new Error("Version not found");
+    }
+
+    // Deactivate all other versions for this agent
+    await db
+      .update(agentVersions)
+      .set({ status: "RETIRED" })
+      .where(
+        and(
+          eq(agentVersions.agentId, version.version.agentId),
+          sql`${agentVersions.agentVersionId} != ${agentVersionId}`
+        )
+      );
+
+    // Activate this version
+    await db
+      .update(agentVersions)
+      .set({ 
+        status: "ACTIVE",
+        releasedAt: new Date(),
+      })
+      .where(eq(agentVersions.agentVersionId, agentVersionId));
+  }
+
+  /**
+   * Update version status
+   */
+  async setVersionStatus(agentVersionId: string, status: "DRAFT" | "ACTIVE" | "RETIRED"): Promise<void> {
+    await db
+      .update(agentVersions)
+      .set({ status })
+      .where(eq(agentVersions.agentVersionId, agentVersionId));
+  }
+
+  /**
+   * Delete a version
+   */
+  async deleteVersion(agentVersionId: string): Promise<void> {
+    await db
+      .delete(agentVersions)
+      .where(eq(agentVersions.agentVersionId, agentVersionId));
+  }
+}

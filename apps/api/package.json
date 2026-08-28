@@ -23,12 +23,13 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "engines": {
-    "node": ">=24.19.0 <25"
+    "node": ">=22.0.0 <25"
   },
   "dependencies": {
     "@f4w/contracts": "workspace:*",
     "@f4w/db": "workspace:*",
     "@f4w/runtime": "workspace:*",
+    "@f4w/approval-service": "workspace:*",
     "@nestjs/common": "11.2.1",
     "@nestjs/core": "11.2.1",
     "@nestjs/platform-express": "11.2.1",

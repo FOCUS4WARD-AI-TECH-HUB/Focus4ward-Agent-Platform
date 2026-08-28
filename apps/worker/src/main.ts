@@ -39,7 +39,28 @@ async function bootstrap(): Promise<void> {
   await engine.start();
   await engine.register("workflow.run.created", async (payload) => {
     const event = WorkflowRunCreatedSchema.parse(payload);
-    await processSyntheticReadiness(event.runId);
+    const [run] = await db
+      .select({ state: workflowRuns.state, agentId: agentVersions.agentId })
+      .from(workflowRuns)
+      .innerJoin(
+        agentVersions,
+        eq(workflowRuns.agentVersionId, agentVersions.agentVersionId),
+      )
+      .where(eq(workflowRuns.runId, event.runId))
+      .limit(1);
+
+    if (!run) {
+      throw new Error(`Workflow run ${event.runId} does not exist`);
+    }
+
+    // Route to appropriate processor
+    if (run.agentId === "platform.synthetic-readiness" || run.agentId.startsWith("integration.synthetic.")) {
+      await processSyntheticReadiness(event.runId);
+    } else if (run.agentId === "a12-daily-brief") {
+      await processDailyBrief(event.runId);
+    } else {
+      throw new Error(`No worker processor is registered for ${run.agentId}`);
+    }
   });
 
   await dispatchOnce();
@@ -98,6 +119,51 @@ async function processSyntheticReadiness(runId: string): Promise<void> {
   }
 
   log("workflow.synthetic.completed", { runId });
+}
+
+async function processDailyBrief(runId: string): Promise<void> {
+  const [run] = await db
+    .select({ state: workflowRuns.state, agentId: agentVersions.agentId })
+    .from(workflowRuns)
+    .innerJoin(
+      agentVersions,
+      eq(workflowRuns.agentVersionId, agentVersions.agentVersionId),
+    )
+    .where(eq(workflowRuns.runId, runId))
+    .limit(1);
+
+  if (!run) {
+    throw new Error(`Workflow run ${runId} does not exist`);
+  }
+
+  const path = [
+    ["RECEIVED", "VALIDATING", "BRIEF_VALIDATE"],
+    ["VALIDATING", "PROCESSING", "BRIEF_GENERATE"],
+    ["PROCESSING", "EXECUTING", "BRIEF_DELIVER"],
+    ["EXECUTING", "VERIFYING", "BRIEF_VERIFY"],
+    ["VERIFYING", "COMPLETED", "BRIEF_COMPLETE"],
+  ] as const;
+
+  let current = run.state;
+  if (current === "COMPLETED") {
+    return;
+  }
+
+  for (const [expected, next, stepType] of path) {
+    if (current !== expected) {
+      continue;
+    }
+    await runs.transition(runId, next, stepType, "worker:daily-brief");
+    current = next;
+  }
+
+  if (current !== "COMPLETED") {
+    throw new Error(
+      `Daily brief run ${runId} cannot resume from ${current}`,
+    );
+  }
+
+  log("workflow.daily_brief.completed", { runId });
 }
 
 async function dispatchOnce(): Promise<void> {
