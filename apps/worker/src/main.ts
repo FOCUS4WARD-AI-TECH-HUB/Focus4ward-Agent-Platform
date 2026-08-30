@@ -1,5 +1,13 @@
-import type { AgentRiskTier, ApprovalDecision, RunStatus, Sensitivity } from "@f4w/contracts";
-import { WorkflowRunCreatedSchema, WorkflowRunDecidedSchema } from "@f4w/contracts";
+import type {
+  AgentRiskTier,
+  ApprovalDecision,
+  RunStatus,
+  Sensitivity,
+} from "@f4w/contracts";
+import {
+  WorkflowRunCreatedSchema,
+  WorkflowRunDecidedSchema,
+} from "@f4w/contracts";
 import {
   agentVersions,
   closeDatabase,
@@ -137,7 +145,9 @@ async function loadRunContext(runId: string): Promise<RunContext> {
   return run;
 }
 
-async function loadDailyBriefContext(runId: string): Promise<DailyBriefContext> {
+async function loadDailyBriefContext(
+  runId: string,
+): Promise<DailyBriefContext> {
   const [run] = await db
     .select({
       state: workflowRuns.state,
@@ -229,12 +239,22 @@ async function processDailyBrief(runId: string): Promise<void> {
   }
 
   if (current === "RECEIVED") {
-    await runs.transition(runId, "VALIDATING", "BRIEF_VALIDATE", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "VALIDATING",
+      "BRIEF_VALIDATE",
+      "worker:daily-brief",
+    );
     current = "VALIDATING";
   }
 
   if (current === "VALIDATING") {
-    await runs.transition(runId, "PROCESSING", "BRIEF_GENERATE", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "PROCESSING",
+      "BRIEF_GENERATE",
+      "worker:daily-brief",
+    );
     current = "PROCESSING";
   }
 
@@ -249,13 +269,23 @@ async function processDailyBrief(runId: string): Promise<void> {
     });
 
     if (!decision.allowed) {
-      await runs.transition(runId, "REJECTED", "BRIEF_POLICY_DENIED", "worker:policy-engine");
+      await runs.transition(
+        runId,
+        "REJECTED",
+        "BRIEF_POLICY_DENIED",
+        "worker:policy-engine",
+      );
       log("workflow.daily_brief.denied", { runId, reason: decision.reason });
       return;
     }
 
     if (decision.escalationRequired) {
-      await runs.transition(runId, "ESCALATED", "BRIEF_ESCALATED", "worker:policy-engine");
+      await runs.transition(
+        runId,
+        "ESCALATED",
+        "BRIEF_ESCALATED",
+        "worker:policy-engine",
+      );
       log("workflow.daily_brief.escalated", { runId, reason: decision.reason });
       return;
     }
@@ -275,7 +305,8 @@ async function processDailyBrief(runId: string): Promise<void> {
         contextRevision: decision.ruleId ?? "policy-engine",
         riskTier: run.riskTier,
         reason: decision.reason,
-        requiredRole: typeof requiredRole === "string" ? requiredRole : undefined,
+        requiredRole:
+          typeof requiredRole === "string" ? requiredRole : undefined,
         expiresAt: new Date(Date.now() + approvalWindowMs),
       });
       await runs.transition(
@@ -284,24 +315,47 @@ async function processDailyBrief(runId: string): Promise<void> {
         "BRIEF_AWAIT_APPROVAL",
         "worker:policy-engine",
       );
-      log("workflow.daily_brief.awaiting_approval", { runId, reason: decision.reason });
+      log("workflow.daily_brief.awaiting_approval", {
+        runId,
+        reason: decision.reason,
+      });
       return;
     }
 
-    await runs.transition(runId, "EXECUTING", "BRIEF_DELIVER", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "EXECUTING",
+      "BRIEF_DELIVER",
+      "worker:daily-brief",
+    );
     current = "EXECUTING";
   } else if (current === "APPROVED") {
-    await runs.transition(runId, "EXECUTING", "BRIEF_DELIVER", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "EXECUTING",
+      "BRIEF_DELIVER",
+      "worker:daily-brief",
+    );
     current = "EXECUTING";
   }
 
   if (current === "EXECUTING") {
-    await runs.transition(runId, "VERIFYING", "BRIEF_VERIFY", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "VERIFYING",
+      "BRIEF_VERIFY",
+      "worker:daily-brief",
+    );
     current = "VERIFYING";
   }
 
   if (current === "VERIFYING") {
-    await runs.transition(runId, "COMPLETED", "BRIEF_COMPLETE", "worker:daily-brief");
+    await runs.transition(
+      runId,
+      "COMPLETED",
+      "BRIEF_COMPLETE",
+      "worker:daily-brief",
+    );
     current = "COMPLETED";
   }
 

@@ -1,18 +1,21 @@
-import { ScheduledJob } from "./scheduler.service";
+import type { z } from "zod";
+import { ScheduledJob, ScheduledJobSchema } from "./scheduler.service";
 import crypto from "crypto";
+
+type ScheduledJobInput = Omit<z.input<typeof ScheduledJobSchema>, "jobId">;
 
 export class JobRegistry {
   private jobs: Map<string, ScheduledJob> = new Map();
 
   /**
-   * Register a job
+   * Register a job. Runs through ScheduledJobSchema so defaults
+   * (runCount: 0, enabled: true) actually apply — building the object by
+   * hand left runCount undefined at runtime despite ScheduledJob's type
+   * claiming it was always a number.
    */
-  registerJob(job: Omit<ScheduledJob, "jobId">): string {
+  registerJob(job: ScheduledJobInput): string {
     const jobId = crypto.randomUUID();
-    const fullJob: ScheduledJob = {
-      ...job,
-      jobId,
-    };
+    const fullJob = ScheduledJobSchema.parse({ ...job, jobId });
 
     this.jobs.set(jobId, fullJob);
     return jobId;
@@ -36,7 +39,9 @@ export class JobRegistry {
    * Get jobs by handler
    */
   getJobsByHandler(handler: string): ScheduledJob[] {
-    return Array.from(this.jobs.values()).filter(job => job.handler === handler);
+    return Array.from(this.jobs.values()).filter(
+      (job) => job.handler === handler,
+    );
   }
 
   /**
@@ -73,7 +78,7 @@ export class JobRegistry {
     jobsByHandler: Record<string, number>;
   } {
     const jobs = Array.from(this.jobs.values());
-    const enabledJobs = jobs.filter(job => job.enabled).length;
+    const enabledJobs = jobs.filter((job) => job.enabled).length;
     const jobsByHandler: Record<string, number> = {};
 
     for (const job of jobs) {

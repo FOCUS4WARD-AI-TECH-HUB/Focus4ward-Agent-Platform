@@ -80,15 +80,15 @@ export class JobExecutor {
     let filtered = [...this.executionHistory];
 
     if (filters?.jobId) {
-      filtered = filtered.filter(h => h.jobId === filters.jobId);
+      filtered = filtered.filter((h) => h.jobId === filters.jobId);
     }
 
     if (filters?.handler) {
-      filtered = filtered.filter(h => h.handler === filters.handler);
+      filtered = filtered.filter((h) => h.handler === filters.handler);
     }
 
     if (filters?.since) {
-      filtered = filtered.filter(h => h.startTime >= filters.since!);
+      filtered = filtered.filter((h) => h.startTime >= filters.since!);
     }
 
     if (filters?.limit) {
@@ -110,21 +110,27 @@ export class JobExecutor {
     averageExecutionTime: number;
   } {
     const totalExecutions = this.executionHistory.length;
-    const successfulExecutions = this.executionHistory.filter(h => h.success).length;
+    const successfulExecutions = this.executionHistory.filter(
+      (h) => h.success,
+    ).length;
     const failedExecutions = totalExecutions - successfulExecutions;
-    const successRate = totalExecutions > 0 ? successfulExecutions / totalExecutions : 0;
+    const successRate =
+      totalExecutions > 0 ? successfulExecutions / totalExecutions : 0;
 
     const executionsByHandler: Record<string, number> = {};
     let totalExecutionTime = 0;
 
     for (const history of this.executionHistory) {
-      executionsByHandler[history.handler] = (executionsByHandler[history.handler] || 0) + 1;
+      executionsByHandler[history.handler] =
+        (executionsByHandler[history.handler] || 0) + 1;
       if (history.endTime) {
-        totalExecutionTime += history.endTime.getTime() - history.startTime.getTime();
+        totalExecutionTime +=
+          history.endTime.getTime() - history.startTime.getTime();
       }
     }
 
-    const averageExecutionTime = totalExecutions > 0 ? totalExecutionTime / totalExecutions : 0;
+    const averageExecutionTime =
+      totalExecutions > 0 ? totalExecutionTime / totalExecutions : 0;
 
     return {
       totalExecutions,
@@ -144,35 +150,22 @@ export class JobExecutor {
   }
 
   /**
-   * Register built-in executors
+   * Register built-in executors that have no real implementation yet.
+   * "dailyBriefGeneration" is deliberately not registered here — main.ts
+   * wires it to a real EventInboxService call instead of a stub, since
+   * a12-daily-brief actually exists (see packages/db/src/seed-dev.ts).
    */
   registerBuiltInExecutors(): void {
-    // Health check executor
     this.registerExecutor("healthCheck", async () => {
-      console.log("Running health check...");
-      // In production, this would check system health
-      console.log("Health check completed");
+      console.log("[scheduler] healthCheck has no implementation yet");
     });
 
-    // Metrics collection executor
     this.registerExecutor("metricsCollection", async () => {
-      console.log("Collecting metrics...");
-      // In production, this would collect system metrics
-      console.log("Metrics collection completed");
+      console.log("[scheduler] metricsCollection has no implementation yet");
     });
 
-    // Approval queue cleanup executor
     this.registerExecutor("approvalQueueCleanup", async () => {
-      console.log("Cleaning up approval queue...");
-      // In production, this would clean up expired approvals
-      console.log("Approval queue cleanup completed");
-    });
-
-    // Daily brief generation executor
-    this.registerExecutor("dailyBriefGeneration", async () => {
-      console.log("Generating daily briefs...");
-      // In production, this would generate daily briefs
-      console.log("Daily brief generation completed");
+      console.log("[scheduler] approvalQueueCleanup has no implementation yet");
     });
   }
 

@@ -14,7 +14,7 @@ export const ScheduledJobSchema = z.object({
   lastRun: z.coerce.date().optional(),
   nextRun: z.coerce.date().optional(),
   runCount: z.number().int().nonnegative().default(0),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ScheduledJob = z.infer<typeof ScheduledJobSchema>;
@@ -64,9 +64,14 @@ export class SchedulerService {
         intervalMs = this.parseInterval(job.schedule.expression);
         break;
       case "cron":
-        // For simplicity, treat cron as interval for now
-        // In production, implement proper cron parsing
-        intervalMs = 60000; // Default to 1 minute
+        // Cron expressions are not parsed — every "cron" job runs on a
+        // flat 1-minute poll regardless of its expression. No job is
+        // currently registered with type "cron"; adding one silently gets
+        // this wrong schedule rather than the one it asked for.
+        console.warn(
+          `Job "${job.name}" uses schedule type "cron" (expression: ${job.schedule.expression}), which is not implemented — running on a flat 1-minute interval instead.`,
+        );
+        intervalMs = 60000;
         break;
       default:
         throw new Error(`Unknown schedule type: ${job.schedule.type}`);
@@ -74,7 +79,7 @@ export class SchedulerService {
 
     const timer = setTimeout(async () => {
       await this.executeJob(job.jobId);
-      
+
       if (job.schedule.type === "interval") {
         this.scheduleJobExecution(job);
       }
@@ -129,8 +134,8 @@ export class SchedulerService {
       throw new Error(`Invalid interval expression: ${expression}`);
     }
 
-    const value = parseInt(match[1], 10);
-    const unit = match[2];
+    const value = Number.parseInt(match[1]!, 10);
+    const unit = match[2]!;
 
     switch (unit) {
       case "h":
@@ -197,9 +202,14 @@ export class SchedulerService {
   /**
    * Get job statistics
    */
-  getStats(): any {
+  getStats(): {
+    totalJobs: number;
+    enabledJobs: number;
+    disabledJobs: number;
+    totalRuns: number;
+  } {
     const jobs = Array.from(this.jobs.values());
-    const enabledJobs = jobs.filter(job => job.enabled).length;
+    const enabledJobs = jobs.filter((job) => job.enabled).length;
     const totalRuns = jobs.reduce((sum, job) => sum + job.runCount, 0);
 
     return {
@@ -262,7 +272,7 @@ export class SchedulerService {
       if (error instanceof z.ZodError) {
         return {
           valid: false,
-          errors: error.errors.map(e => `${e.path.join('.')}: ${e.message}`),
+          errors: error.issues.map((e) => `${e.path.join(".")}: ${e.message}`),
         };
       }
       return { valid: false, errors: ["Unknown validation error"] };
