@@ -582,12 +582,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@f4w/approval-service':
+        specifier: workspace:*
+        version: link:../../packages/approval-service
       '@f4w/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@f4w/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@f4w/policy-engine':
+        specifier: workspace:*
+        version: link:../../packages/policy-engine
       '@f4w/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -613,6 +619,9 @@ importers:
       '@f4w/db':
         specifier: workspace:*
         version: link:../db
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -648,6 +657,9 @@ importers:
       '@f4w/db':
         specifier: workspace:*
         version: link:../db
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -724,6 +736,9 @@ importers:
       '@f4w/db':
         specifier: workspace:*
         version: link:../db
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@types/pg@8.23.1)(pg@8.23.0)
       zod:
         specifier: 4.4.3
         version: 4.4.3

@@ -10,6 +10,7 @@ interface BossJob {
 }
 
 interface BossHandle {
+  on(event: "error", handler: (error: Error) => void): void;
   start(): Promise<unknown>;
   stop(): Promise<void>;
   createQueue(name: string): Promise<void>;
@@ -42,10 +43,27 @@ export class PgBossWorkflowEngine implements WorkflowEngine {
 
   async start(): Promise<void> {
     const { PgBoss } = await import("pg-boss");
-    this.boss ??= new PgBoss({
-      connectionString: this.connectionString,
-      schema: this.schema,
-    }) as unknown as BossHandle;
+    if (!this.boss) {
+      this.boss = new PgBoss({
+        connectionString: this.connectionString,
+        schema: this.schema,
+      }) as unknown as BossHandle;
+
+      // pg-boss emits "error" on its own EventEmitter for anything from a
+      // dropped connection to a transient DB error surfaced by a worker
+      // (e.g. Postgres itself returning "out of memory" under load). With
+      // no listener, Node treats it as an unhandled error and crashes the
+      // whole process — see the near-identical fix in packages/db's Pool.
+      this.boss.on("error", (error) => {
+        console.error(
+          JSON.stringify({
+            timestamp: new Date().toISOString(),
+            event: "workflow_engine.pg_boss_error",
+            message: error.message,
+          }),
+        );
+      });
+    }
     await this.boss.start();
   }
 
