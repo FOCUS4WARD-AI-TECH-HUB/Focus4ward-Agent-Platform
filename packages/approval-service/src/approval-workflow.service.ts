@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { APPROVAL_DECISIONS } from "@f4w/contracts";
-import { approvalDecisions, approvalRequests, type Database } from "@f4w/db";
+import {
+  approvalDecisions,
+  approvalRequests,
+  outboxEvents,
+  type Database,
+} from "@f4w/db";
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { ApprovalRequestService } from "./approval-request.service";
@@ -65,13 +70,29 @@ export class ApprovalWorkflowService {
       throw new ApprovalAlreadyDecidedError(validated.approvalId);
     }
 
-    await this.db.insert(approvalDecisions).values({
-      decisionId: randomUUID(),
-      approvalId: validated.approvalId,
-      actor: validated.actor,
-      decision: validated.decision,
-      comment: validated.comment,
-      editedOutputRef: validated.editedOutputRef,
+    await this.db.transaction(async (transaction) => {
+      await transaction.insert(approvalDecisions).values({
+        decisionId: randomUUID(),
+        approvalId: validated.approvalId,
+        actor: validated.actor,
+        decision: validated.decision,
+        comment: validated.comment,
+        editedOutputRef: validated.editedOutputRef,
+      });
+
+      // Lets whichever worker is holding the run at WAITING_FOR_APPROVAL
+      // resume it, without approval-service depending on the workflow
+      // engine directly — see OutboxDispatcher.
+      await transaction.insert(outboxEvents).values({
+        eventType: "workflow.run.decided",
+        aggregateType: "workflow_run",
+        aggregateId: request.runId,
+        payload: {
+          runId: request.runId,
+          approvalId: validated.approvalId,
+          decision: validated.decision,
+        },
+      });
     });
   }
 
