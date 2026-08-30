@@ -191,7 +191,7 @@ export class TracerService {
     let totalDuration = 0;
 
     for (const span of this.completedSpans) {
-      spansByOperation[span.operationName] = (spansByOperation[span.operationName || "") + 1);
+      spansByOperation[span.operationName] = (spansByOperation[span.operationName] ?? 0) + 1;
       const status = span.status || "ok";
       if (spansByStatus[status] !== undefined) {
         spansByStatus[status]++;

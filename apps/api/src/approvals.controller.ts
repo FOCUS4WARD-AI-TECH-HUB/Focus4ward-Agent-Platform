@@ -1,54 +1,124 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { DemoApprovalService } from '@f4w/approval-service';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  GoneException,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApprovalRequestSchema,
+  ApprovalRequestService,
+  ApprovalWorkflowService,
+  ApprovalAlreadyDecidedError,
+  ApprovalExpiredError,
+  ApprovalNotFoundError,
+} from '@f4w/approval-service';
+import {
+  type AuthenticatedRequest,
+  OperationalAccessGuard,
+  RequirePermissions,
+} from './authentication';
 
 @Controller('v1/approvals')
+@UseGuards(OperationalAccessGuard)
 export class ApprovalsController {
-  private approvalService: DemoApprovalService;
-
-  constructor() {
-    this.approvalService = new DemoApprovalService();
-  }
+  constructor(
+    private readonly requests: ApprovalRequestService,
+    private readonly workflow: ApprovalWorkflowService,
+  ) {}
 
   @Get()
-  getPendingApprovals() {
-    return this.approvalService.getPendingApprovals();
+  @RequirePermissions('approvals:read')
+  async getPendingApprovals(
+    @Query('userId') userId?: string,
+    @Query('role') role?: string,
+  ) {
+    return this.requests.getPendingRequests({ userId, role });
   }
 
   @Get(':approvalId')
-  getApproval(@Param('approvalId') approvalId: string) {
-    return this.approvalService.getApproval(approvalId);
-  }
-
-  @Post(':approvalId/approve')
-  approve(
-    @Param('approvalId') approvalId: string,
-    @Body() body: { approver: string; reason?: string }
+  @RequirePermissions('approvals:read')
+  async getApproval(
+    @Param('approvalId', new ParseUUIDPipe()) approvalId: string,
   ) {
-    return this.approvalService.approve(approvalId, body.approver, body.reason);
-  }
-
-  @Post(':approvalId/reject')
-  reject(
-    @Param('approvalId') approvalId: string,
-    @Body() body: { approver: string; reason?: string }
-  ) {
-    return this.approvalService.reject(approvalId, body.approver, body.reason);
+    const request = await this.requests.getRequest(approvalId);
+    if (!request) {
+      throw new NotFoundException(
+        `Approval request ${approvalId} does not exist`,
+      );
+    }
+    const decision = await this.workflow.getDecision(approvalId);
+    return { request, decision: decision ?? null };
   }
 
   @Post()
-  createApproval(@Body() body: {
-    runId: string;
-    agentId: string;
-    requester: string;
-    reason: string;
-    expiresAt?: string;
-  }) {
-    return this.approvalService.createApproval({
-      runId: body.runId,
-      agentId: body.agentId,
-      requester: body.requester,
-      reason: body.reason,
-      expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
-    });
+  @RequirePermissions('approvals:write')
+  async createApproval(@Body() body: unknown) {
+    const parsed = ApprovalRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Invalid approval request',
+        issues: parsed.error.issues,
+      });
+    }
+
+    const approvalId = await this.requests.createRequest(parsed.data);
+    return { approvalId };
+  }
+
+  @Post(':approvalId/approve')
+  @RequirePermissions('approvals:write')
+  async approve(
+    @Param('approvalId', new ParseUUIDPipe()) approvalId: string,
+    @Body() body: { comment?: string },
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.decide(approvalId, 'APPROVED', body?.comment, request);
+  }
+
+  @Post(':approvalId/reject')
+  @RequirePermissions('approvals:write')
+  async reject(
+    @Param('approvalId', new ParseUUIDPipe()) approvalId: string,
+    @Body() body: { comment?: string },
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.decide(approvalId, 'REJECTED', body?.comment, request);
+  }
+
+  private async decide(
+    approvalId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    comment: string | undefined,
+    request: AuthenticatedRequest,
+  ) {
+    try {
+      await this.workflow.submitDecision({
+        approvalId,
+        actor: request.principal.subject,
+        decision,
+        comment,
+      });
+      return { approvalId, decision };
+    } catch (error) {
+      if (error instanceof ApprovalNotFoundError) {
+        throw new NotFoundException(error.message);
+      }
+      if (error instanceof ApprovalExpiredError) {
+        throw new GoneException(error.message);
+      }
+      if (error instanceof ApprovalAlreadyDecidedError) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
   }
 }

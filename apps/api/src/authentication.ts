@@ -14,6 +14,8 @@ export const CONSOLE_PERMISSIONS = [
   'operations:read',
   'runs:read',
   'runs:read:sensitive',
+  'approvals:read',
+  'approvals:write',
 ] as const;
 
 export type ConsolePermission = (typeof CONSOLE_PERMISSIONS)[number];

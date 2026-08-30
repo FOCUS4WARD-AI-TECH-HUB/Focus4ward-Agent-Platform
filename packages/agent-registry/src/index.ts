@@ -1,3 +1,3 @@
-// export * from "./agent-registry.service"; // Temporarily disabled due to drizzle-orm version conflicts
-// export * from "./agent-version.service"; // Temporarily disabled due to drizzle-orm version conflicts
+export * from "./agent-registry.service";
+export * from "./agent-version.service";
 export * from "./agent-validation.service";

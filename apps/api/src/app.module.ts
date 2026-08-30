@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { db } from '@f4w/db';
 import { EventInboxService, RunQueryService } from '@f4w/runtime';
+import {
+  ApprovalRequestService,
+  ApprovalWorkflowService,
+} from '@f4w/approval-service';
 import { AppController } from './app.controller';
 import { ApiExceptionFilter } from './api-exception.filter';
 import { OidcTokenVerifier, OperationalAccessGuard } from './authentication';
@@ -41,6 +45,14 @@ import { ApprovalsController } from './approvals.controller';
     {
       provide: RunQueryService,
       useFactory: () => new RunQueryService(db),
+    },
+    {
+      provide: ApprovalRequestService,
+      useFactory: () => new ApprovalRequestService(db),
+    },
+    {
+      provide: ApprovalWorkflowService,
+      useFactory: () => new ApprovalWorkflowService(db),
     },
   ],
 })

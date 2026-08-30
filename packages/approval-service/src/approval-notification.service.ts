@@ -7,55 +7,60 @@ export const NotificationPrioritySchema = z.enum(["low", "normal", "high", "urge
 export type NotificationPriority = z.infer<typeof NotificationPrioritySchema>;
 
 export const ApprovalNotificationSchema = z.object({
-  approvalId: z.string().uuid(),
+  approvalId: z.uuid(),
   channel: NotificationChannelSchema,
   priority: NotificationPrioritySchema,
   recipient: z.string().min(1),
   subject: z.string().min(1).max(255),
   message: z.string().min(1).max(2000),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ApprovalNotification = z.infer<typeof ApprovalNotificationSchema>;
 
-export class ApprovalNotificationService {
-  private notificationQueue: Map<string, ApprovalNotification[]> = new Map();
-  private deliveryAttempts: Map<string, number> = new Map();
-  private maxDeliveryAttempts: number = 3;
+interface ApprovalEventDetails {
+  riskTier?: string;
+  requiredUserId?: string | null;
+  requiredRole?: string | null;
+  [key: string]: unknown;
+}
 
-  /**
-   * Send an approval notification
-   */
+/**
+ * In-process notification dispatch. Delivery for every channel besides
+ * in_app is a stub (logs only) until a real provider is selected — see
+ * docs/architecture/specification-conformance.md's unresolved decision
+ * gates for mailbox/webhook providers.
+ */
+export class ApprovalNotificationService {
+  private readonly notificationQueue = new Map<NotificationChannel, ApprovalNotification[]>();
+  private readonly deliveryAttempts = new Map<string, number>();
+  private readonly maxDeliveryAttempts = 3;
+
   async sendNotification(notification: ApprovalNotification): Promise<void> {
     const validated = ApprovalNotificationSchema.parse(notification);
-    
-    // Add to notification queue
-    const notifications = this.notificationQueue.get(validated.channel) || [];
+
+    const notifications = this.notificationQueue.get(validated.channel) ?? [];
     notifications.push(validated);
     this.notificationQueue.set(validated.channel, notifications);
 
-    // Attempt delivery
     await this.deliverNotification(validated);
   }
 
-  /**
-   * Send batch notifications
-   */
   async sendBatchNotifications(notifications: ApprovalNotification[]): Promise<void> {
     for (const notification of notifications) {
       try {
         await this.sendNotification(notification);
       } catch (error) {
-        console.error(`Failed to queue notification for ${notification.approvalId}:`, error);
+        console.error(
+          `Failed to queue notification for ${notification.approvalId}:`,
+          error,
+        );
       }
     }
   }
 
-  /**
-   * Deliver a notification based on channel
-   */
   private async deliverNotification(notification: ApprovalNotification): Promise<void> {
-    const attempts = this.deliveryAttempts.get(notification.approvalId) || 0;
+    const attempts = this.deliveryAttempts.get(notification.approvalId) ?? 0;
 
     if (attempts >= this.maxDeliveryAttempts) {
       console.error(`Max delivery attempts reached for ${notification.approvalId}`);
@@ -76,11 +81,8 @@ export class ApprovalNotificationService {
         case "in_app":
           await this.deliverInApp(notification);
           break;
-        default:
-          throw new Error(`Unknown notification channel: ${notification.channel}`);
       }
 
-      // Clear delivery attempts on success
       this.deliveryAttempts.delete(notification.approvalId);
     } catch (error) {
       this.deliveryAttempts.set(notification.approvalId, attempts + 1);
@@ -88,75 +90,47 @@ export class ApprovalNotificationService {
     }
   }
 
-  /**
-   * Deliver email notification
-   */
   private async deliverEmail(notification: ApprovalNotification): Promise<void> {
-    // In production, integrate with email service
     console.log(`[EMAIL] To: ${notification.recipient}, Subject: ${notification.subject}`);
-    console.log(`[EMAIL] Message: ${notification.message}`);
   }
 
-  /**
-   * Deliver Slack notification
-   */
   private async deliverSlack(notification: ApprovalNotification): Promise<void> {
-    // In production, integrate with Slack API
     console.log(`[SLACK] Channel: ${notification.recipient}, Message: ${notification.message}`);
   }
 
-  /**
-   * Deliver webhook notification
-   */
   private async deliverWebhook(notification: ApprovalNotification): Promise<void> {
-    // In production, make HTTP request to webhook URL
     console.log(`[WEBHOOK] URL: ${notification.recipient}, Payload: ${JSON.stringify(notification.metadata)}`);
   }
 
-  /**
-   * Deliver in-app notification
-   */
   private async deliverInApp(notification: ApprovalNotification): Promise<void> {
-    // In production, store in database for UI display
     console.log(`[IN_APP] User: ${notification.recipient}, Subject: ${notification.subject}`);
   }
 
-  /**
-   * Get notification queue status
-   */
   getQueueStatus(): Record<string, number> {
     const status: Record<string, number> = {};
-
     for (const [channel, notifications] of this.notificationQueue.entries()) {
       status[channel] = notifications.length;
     }
-
     return status;
   }
 
-  /**
-   * Clear notification queue for a channel
-   */
   clearQueue(channel: NotificationChannel): void {
     this.notificationQueue.delete(channel);
   }
 
-  /**
-   * Retry failed notifications
-   */
   async retryFailedNotifications(): Promise<{ successful: number; failed: number }> {
     let successful = 0;
     let failed = 0;
 
-    for (const [channel, notifications] of this.notificationQueue.entries()) {
+    for (const notifications of this.notificationQueue.values()) {
       for (const notification of notifications) {
-        const attempts = this.deliveryAttempts.get(notification.approvalId) || 0;
-        
+        const attempts = this.deliveryAttempts.get(notification.approvalId) ?? 0;
+
         if (attempts > 0 && attempts < this.maxDeliveryAttempts) {
           try {
             await this.deliverNotification(notification);
             successful++;
-          } catch (error) {
+          } catch {
             failed++;
           }
         }
@@ -166,18 +140,19 @@ export class ApprovalNotificationService {
     return { successful, failed };
   }
 
-  /**
-   * Generate notification content for approval events
-   */
-  generateApprovalNotification(approvalId: string, eventType: "created" | "approved" | "rejected" | "escalated", details: any): ApprovalNotification {
-    const subjects = {
+  generateApprovalNotification(
+    approvalId: string,
+    eventType: "created" | "approved" | "rejected" | "escalated",
+    details: ApprovalEventDetails,
+  ): ApprovalNotification {
+    const subjects: Record<typeof eventType, string> = {
       created: "New Approval Required",
       approved: "Approval Granted",
       rejected: "Approval Denied",
       escalated: "Approval Escalated",
     };
 
-    const templates = {
+    const messages: Record<typeof eventType, string> = {
       created: `Approval request ${approvalId} requires your attention`,
       approved: `Approval request ${approvalId} has been approved`,
       rejected: `Approval request ${approvalId} has been rejected`,
@@ -186,19 +161,16 @@ export class ApprovalNotificationService {
 
     return {
       approvalId,
-      channel: "in_app", // Default to in-app, can be overridden
+      channel: "in_app",
       priority: this.determinePriority(details),
-      recipient: details.requiredUserId || details.requiredRole,
+      recipient: details.requiredUserId ?? details.requiredRole ?? "unassigned",
       subject: subjects[eventType],
-      message: templates[eventType],
+      message: messages[eventType],
       metadata: details,
     };
   }
 
-  /**
-   * Determine notification priority based on risk tier and time sensitivity
-   */
-  private determinePriority(details: any): NotificationPriority {
+  private determinePriority(details: ApprovalEventDetails): NotificationPriority {
     if (details.riskTier === "TIER_4_MONEY_CONTRACT_LEGAL") {
       return "urgent";
     }
@@ -208,18 +180,15 @@ export class ApprovalNotificationService {
     return "normal";
   }
 
-  /**
-   * Validate notification configuration
-   */
   validateNotificationConfig(config: unknown): { valid: boolean; errors: string[] } {
     try {
-      NotificationNotificationSchema.parse(config);
+      ApprovalNotificationSchema.parse(config);
       return { valid: true, errors: [] };
     } catch (error) {
       if (error instanceof z.ZodError) {
         return {
           valid: false,
-          errors: error.errors.map(e => `${e.path.join('.')}: ${e.message}`),
+          errors: error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
         };
       }
       return { valid: false, errors: ["Unknown validation error"] };
