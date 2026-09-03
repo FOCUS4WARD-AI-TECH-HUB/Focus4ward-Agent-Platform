@@ -296,6 +296,136 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  agents/a02-event-followup:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a03-crm-next-best-action:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a04-content-factory:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a05-repurposing:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a06-avatar-class-production:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a07-audit-evidence:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a08-revenue-cash:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a09-proposal-sow:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a10-discovery-summarizer:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a11-knowledge-reconciliation:
+    dependencies:
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   agents/a12-daily-brief:
     dependencies:
       '@f4w/ai-gateway':
@@ -335,6 +465,19 @@ importers:
       '@f4w/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  agents/a14-notion-sync:
+    dependencies:
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -582,9 +725,63 @@ importers:
 
   apps/worker:
     dependencies:
+      '@f4w/agent-a01-lead-intake':
+        specifier: workspace:*
+        version: link:../../agents/a01-lead-intake
+      '@f4w/agent-a02-event-followup':
+        specifier: workspace:*
+        version: link:../../agents/a02-event-followup
+      '@f4w/agent-a03-crm-next-best-action':
+        specifier: workspace:*
+        version: link:../../agents/a03-crm-next-best-action
+      '@f4w/agent-a04-content-factory':
+        specifier: workspace:*
+        version: link:../../agents/a04-content-factory
+      '@f4w/agent-a05-repurposing':
+        specifier: workspace:*
+        version: link:../../agents/a05-repurposing
+      '@f4w/agent-a06-avatar-class-production':
+        specifier: workspace:*
+        version: link:../../agents/a06-avatar-class-production
+      '@f4w/agent-a07-audit-evidence':
+        specifier: workspace:*
+        version: link:../../agents/a07-audit-evidence
+      '@f4w/agent-a08-revenue-cash':
+        specifier: workspace:*
+        version: link:../../agents/a08-revenue-cash
+      '@f4w/agent-a09-proposal-sow':
+        specifier: workspace:*
+        version: link:../../agents/a09-proposal-sow
+      '@f4w/agent-a10-discovery-summarizer':
+        specifier: workspace:*
+        version: link:../../agents/a10-discovery-summarizer
+      '@f4w/agent-a11-knowledge-reconciliation':
+        specifier: workspace:*
+        version: link:../../agents/a11-knowledge-reconciliation
+      '@f4w/agent-a12-daily-brief':
+        specifier: workspace:*
+        version: link:../../agents/a12-daily-brief
+      '@f4w/agent-a13-inbox-triage':
+        specifier: workspace:*
+        version: link:../../agents/a13-inbox-triage
+      '@f4w/agent-a14-notion-sync':
+        specifier: workspace:*
+        version: link:../../agents/a14-notion-sync
+      '@f4w/agent-registry':
+        specifier: workspace:*
+        version: link:../../packages/agent-registry
+      '@f4w/ai-gateway':
+        specifier: workspace:*
+        version: link:../../packages/ai-gateway
       '@f4w/approval-service':
         specifier: workspace:*
         version: link:../../packages/approval-service
+      '@f4w/connector-sdk':
+        specifier: workspace:*
+        version: link:../../packages/connector-sdk
+      '@f4w/connectors-imap-smtp':
+        specifier: workspace:*
+        version: link:../../packages/connectors-imap-smtp
       '@f4w/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -683,6 +880,25 @@ importers:
       '@types/node':
         specifier: 24.13.3
         version: 24.13.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/connectors-imap-smtp:
+    dependencies:
+      '@f4w/connector-sdk':
+        specifier: workspace:*
+        version: link:../connector-sdk
+      nodemailer:
+        specifier: 9.0.6
+        version: 9.0.6
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      '@types/nodemailer':
+        specifier: 8.0.1
+        version: 8.0.1
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -3381,6 +3597,9 @@ packages:
 
   '@types/node@24.13.3':
     resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
+
+  '@types/nodemailer@8.0.1':
+    resolution: {integrity: sha512-PxpaInm8V1JQDd4j0ds5HfvWQk8JupS1C0Picb96QJsrrRDjBH+DlK7L4ZdNSqNULhiZRQHc40nLVShaGxXAMw==}
 
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
@@ -6120,6 +6339,10 @@ packages:
               libc: musl
     version: 26.8.1
     hasBin: true
+
+  nodemailer@9.0.6:
+    resolution: {integrity: sha512-IQUGFdhdGwI9+AWX+FpUt4DLmvFaOjTMEoneTIWX/RXxuy1TdenPwWrvFMSfLkPKl+HQEXWuSAxEMMbPYXtBmg==}
+    engines: {node: '>=6.0.0'}
 
   non-error@0.1.0:
     resolution: {integrity: sha512-TMB1uHiGsHRGv1uYclfhivcnf0/PdFp2pNqRxXjncaAsjYMoisaQJI+SSZCqRq+VliwRTC8tsMQfmrWjDMhkPQ==}
@@ -10099,6 +10322,10 @@ snapshots:
     dependencies:
       undici-types: 7.18.2
 
+  '@types/nodemailer@8.0.1':
+    dependencies:
+      '@types/node': 24.13.3
+
   '@types/pg@8.23.1':
     dependencies:
       '@types/node': 24.13.3
@@ -12984,6 +13211,8 @@ snapshots:
   node-releases@2.0.53: {}
 
   node@runtime:26.8.1: {}
+
+  nodemailer@9.0.6: {}
 
   non-error@0.1.0: {}
 

@@ -248,10 +248,28 @@ export class PolicyEngineService {
   }
 
   /**
-   * Get cache key for a check
+   * Get cache key for a check.
+   *
+   * Must cover every field a rule can condition on. `context` in particular
+   * carries actionKind: without it, a draft-only decision and an
+   * external-action decision for the same event collided, and the cached
+   * "allowed" from the draft was served to the external action — the cache
+   * silently overrode the tier-1 deny rule. Keys are sorted so that two
+   * equivalent contexts produce one entry.
    */
   private getCacheKey(check: PolicyCheck): string {
-    return `${check.eventType}:${check.sensitivity}:${check.source}:${check.riskTier}`;
+    const context = check.context
+      ? JSON.stringify(check.context, Object.keys(check.context).sort())
+      : "";
+
+    return [
+      check.eventType,
+      check.sensitivity,
+      check.source,
+      check.sourceAccount,
+      check.riskTier,
+      context,
+    ].join(":");
   }
 
   /**

@@ -143,5 +143,53 @@ export class JobRegistry {
       handler: "dailyBriefGeneration",
       enabled: true,
     });
+
+    // a03-crm-next-best-action: daily pipeline digest
+    this.registerJob({
+      name: "pipeline-digest-generation",
+      description: "Generate the daily CRM next-best-action pipeline digest",
+      schedule: {
+        type: "interval",
+        expression: "24h",
+      },
+      handler: "pipelineDigestGeneration",
+      enabled: true,
+    });
+
+    // a08-revenue-cash: weekly financial narrative
+    this.registerJob({
+      name: "weekly-financial-report-generation",
+      description: "Generate the weekly revenue and cash narrative",
+      schedule: {
+        type: "interval",
+        expression: "168h",
+      },
+      handler: "weeklyFinancialReportGeneration",
+      enabled: true,
+    });
+
+    // a11-knowledge-reconciliation: weekly drift review
+    this.registerJob({
+      name: "knowledge-drift-review-generation",
+      description: "Generate the knowledge reconciliation drift report",
+      schedule: {
+        type: "interval",
+        expression: "168h",
+      },
+      handler: "knowledgeDriftReviewGeneration",
+      enabled: true,
+    });
+
+    // a14-notion-sync: nightly workbook-to-Notion mirror
+    this.registerJob({
+      name: "notion-sync-generation",
+      description: "Run the nightly workbook-to-Notion sync",
+      schedule: {
+        type: "interval",
+        expression: "24h",
+      },
+      handler: "notionSyncGeneration",
+      enabled: true,
+    });
   }
 }

@@ -13,7 +13,7 @@ export class AnthropicProvider implements ModelProvider {
   private defaultModel: string;
   private baseUrl: string = "https://api.anthropic.com/v1";
 
-  constructor(apiKey: string, defaultModel: string = "claude-3-5-sonnet-20241022") {
+  constructor(apiKey: string, defaultModel: string = "claude-sonnet-5") {
     this.apiKey = apiKey;
     this.defaultModel = defaultModel;
   }
@@ -26,9 +26,14 @@ export class AnthropicProvider implements ModelProvider {
     return "anthropic";
   }
 
+  /**
+   * Availability probe. Uses the token-counting endpoint rather than a real
+   * completion: it exercises the same auth and model routing but is not
+   * billed, so a health check never costs money.
+   */
   async isAvailable(): Promise<boolean> {
     try {
-      const response = await _fetch(`${this.baseUrl}/messages`, {
+      const response = await _fetch(`${this.baseUrl}/messages/count_tokens`, {
         method: "POST",
         headers: {
           "x-api-key": this.apiKey,
@@ -37,11 +42,10 @@ export class AnthropicProvider implements ModelProvider {
         },
         body: JSON.stringify({
           model: this.defaultModel,
-          max_tokens: 10,
           messages: [{ role: "user", content: "Hi" }],
         }),
       });
-      return response.ok || response.status === 400; // 400 might mean invalid request but API is available
+      return response.ok;
     } catch {
       return false;
     }
@@ -49,7 +53,7 @@ export class AnthropicProvider implements ModelProvider {
 
   async chatCompletion(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
     // Convert OpenAI format to Anthropic format
-    const anthropicMessages = this.convertMessages(request.messages);
+    const { messages, system } = this.convertMessages(request.messages);
 
     const response = await _fetch(`${this.baseUrl}/messages`, {
       method: "POST",
@@ -60,7 +64,8 @@ export class AnthropicProvider implements ModelProvider {
       },
       body: JSON.stringify({
         model: request.model || this.defaultModel,
-        messages: anthropicMessages,
+        messages,
+        ...(system ? { system } : {}),
         max_tokens: request.maxTokens || 4096,
         temperature: request.temperature || 0.7,
         top_p: request.topP,
@@ -68,7 +73,10 @@ export class AnthropicProvider implements ModelProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`Anthropic API error: ${response.statusText}`);
+      const detail = await response.text().catch(() => "");
+      throw new Error(
+        `Anthropic API error ${response.status} ${response.statusText}${detail ? `: ${detail}` : ""}`,
+      );
     }
 
     const data = await response.json();
@@ -89,7 +97,7 @@ export class AnthropicProvider implements ModelProvider {
     request: ChatCompletionRequest,
     onChunk: (chunk: string) => void
   ): Promise<ChatCompletionResponse> {
-    const anthropicMessages = this.convertMessages(request.messages);
+    const { messages, system } = this.convertMessages(request.messages);
 
     const response = await _fetch(`${this.baseUrl}/messages`, {
       method: "POST",
@@ -100,7 +108,8 @@ export class AnthropicProvider implements ModelProvider {
       },
       body: JSON.stringify({
         model: request.model || this.defaultModel,
-        messages: anthropicMessages,
+        messages,
+        ...(system ? { system } : {}),
         max_tokens: request.maxTokens || 4096,
         temperature: request.temperature || 0.7,
         top_p: request.topP,
@@ -109,7 +118,10 @@ export class AnthropicProvider implements ModelProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`Anthropic API error: ${response.statusText}`);
+      const detail = await response.text().catch(() => "");
+      throw new Error(
+        `Anthropic API error ${response.status} ${response.statusText}${detail ? `: ${detail}` : ""}`,
+      );
     }
 
     const reader = response.body?.getReader();
@@ -157,11 +169,10 @@ export class AnthropicProvider implements ModelProvider {
   async getAvailableModels(): Promise<string[]> {
     // Anthropic doesn't have a models endpoint, return known models
     return [
-      "claude-3-5-sonnet-20241022",
-      "claude-3-5-haiku-20241022",
-      "claude-3-opus-20240229",
-      "claude-3-sonnet-20240229",
-      "claude-3-haiku-20240307",
+      "claude-opus-5",
+      "claude-sonnet-5",
+      "claude-fable-5",
+      "claude-haiku-4-5-20251001",
     ];
   }
 
@@ -169,27 +180,33 @@ export class AnthropicProvider implements ModelProvider {
     return apiKey.startsWith("sk-ant-") && apiKey.length >= 30;
   }
 
-  private convertMessages(messages: any[]): any[] {
+  /**
+   * Splits OpenAI-style messages into the Messages API's shape: system
+   * prompts belong in the top-level `system` parameter, not folded into a
+   * user turn. Multiple system messages are joined, since the API accepts
+   * only one.
+   */
+  convertMessages(messages: any[]): {
+    messages: any[];
+    system: string | undefined;
+  } {
     const anthropicMessages: any[] = [];
-    let systemMessage = "";
+    const systemParts: string[] = [];
 
     for (const message of messages) {
       if (message.role === "system") {
-        systemMessage = message.content;
-      } else if (message.role === "user") {
+        systemParts.push(message.content);
+      } else if (message.role === "user" || message.role === "assistant") {
         anthropicMessages.push({
-          role: "user",
-          content: systemMessage ? `${systemMessage}\n\n${message.content}` : message.content,
-        });
-        systemMessage = ""; // Reset after using
-      } else if (message.role === "assistant") {
-        anthropicMessages.push({
-          role: "assistant",
+          role: message.role,
           content: message.content,
         });
       }
     }
 
-    return anthropicMessages;
+    return {
+      messages: anthropicMessages,
+      system: systemParts.length > 0 ? systemParts.join("\n\n") : undefined,
+    };
   }
 }

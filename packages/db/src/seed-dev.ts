@@ -38,10 +38,169 @@ const agents: SeedAgent[] = [
     eventType: "synthetic.platform.readiness",
     source: "local-cli",
   },
+  // Agent IDs below must stay exactly as written — apps/worker/src/agent-configs.ts
+  // routes on these literal strings. Risk tiers follow
+  // docs/Focus4ward_Agent_Ecosystem_Tech_Implementation_Pack_v2_0.docx
+  // section 7's "Risk classification" per agent; see
+  // docs/adrs/0003-all-agents-synthetic-spine.md for why all 14 are seeded
+  // against synthetic data rather than the doc's original sprint sequence.
   {
-    // Agent ID must stay "a12-daily-brief" — apps/worker/src/main.ts routes
-    // on this literal string. TIER_3 so every run is gated through the
-    // policy engine's require_approval rule for that tier (see
+    agentId: "a01-lead-intake",
+    name: "Lead Intake Agent",
+    ownerName: "Revenue Team",
+    escalationOwner: "Sales Director",
+    riskTier: "TIER_2_INTERNAL_EFFECT",
+    definition: {
+      purpose: "Validate, enrich, score and route incoming leads",
+      allowedEffects: ["notify_assignment"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "lead.submitted",
+    source: "web-form",
+  },
+  {
+    agentId: "a02-event-followup",
+    name: "Event Follow-up Agent",
+    ownerName: "Revenue Team",
+    escalationOwner: "Revenue Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Send controlled event reminder and follow-up sequences",
+      allowedEffects: ["send_followup"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "event.reminder.due",
+    source: "scheduler",
+  },
+  {
+    agentId: "a03-crm-next-best-action",
+    name: "CRM Next-Best-Action Agent",
+    ownerName: "Revenue Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_2_INTERNAL_EFFECT",
+    definition: {
+      purpose: "Recommend a bounded next action per active opportunity",
+      allowedEffects: ["send_digest"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "schedule.pipeline_digest.due",
+    source: "scheduler",
+  },
+  {
+    agentId: "a04-content-factory",
+    name: "Content Factory Agent",
+    ownerName: "Marketing Team",
+    escalationOwner: "Revenue Team",
+    riskTier: "TIER_1_OBSERVE_DRAFT",
+    definition: {
+      purpose: "Draft channel-specific content from an approved brief",
+      allowedEffects: [],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "campaign.brief.approved",
+    source: "workbook-gateway",
+  },
+  {
+    agentId: "a05-repurposing",
+    name: "Repurposing Agent",
+    ownerName: "Marketing Team",
+    escalationOwner: "Revenue Team",
+    riskTier: "TIER_2_INTERNAL_EFFECT",
+    definition: {
+      purpose: "Draft clips, articles and social variants from a recording",
+      allowedEffects: [],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "recording.ingested",
+    source: "drive",
+  },
+  {
+    agentId: "a06-avatar-class-production",
+    name: "Avatar Class Production Agent",
+    ownerName: "Academy Team",
+    escalationOwner: "Systems Team",
+    riskTier: "TIER_2_INTERNAL_EFFECT",
+    definition: {
+      purpose: "Coordinate class-production component status",
+      allowedEffects: [],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "class.production.entered",
+    source: "workbook-gateway",
+  },
+  {
+    agentId: "a07-audit-evidence",
+    name: "Audit Evidence Agent",
+    ownerName: "Consulting Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Inventory and classify client evidence, draft observations",
+      allowedEffects: ["notify_reviewer"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "audit.engagement.kickoff",
+    source: "drive",
+  },
+  {
+    agentId: "a08-revenue-cash",
+    name: "Revenue & Cash Agent",
+    ownerName: "Finance Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Draft the weekly financial narrative and variance table",
+      allowedEffects: ["send_narrative"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "schedule.weekly_financial_report.due",
+    source: "scheduler",
+  },
+  {
+    agentId: "a09-proposal-sow",
+    name: "Proposal & SOW Agent",
+    ownerName: "Consulting Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_4_MONEY_CONTRACT_LEGAL",
+    definition: {
+      purpose: "Assemble a proposal/SOW draft from approved components",
+      allowedEffects: [],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "crm.opportunity.stage.proposal",
+    source: "workbook-gateway",
+  },
+  {
+    agentId: "a10-discovery-summarizer",
+    name: "Discovery Summarizer Agent",
+    ownerName: "Revenue Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Summarize a discovery call into a CRM-ready summary",
+      allowedEffects: ["send_summary"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "discovery.transcript.saved",
+    source: "zoom",
+  },
+  {
+    agentId: "a11-knowledge-reconciliation",
+    name: "Knowledge Reconciliation Agent",
+    ownerName: "Governance Team",
+    escalationOwner: "Consulting Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Report document drift, duplicates and conflicts",
+      allowedEffects: ["send_drift_report"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "schedule.knowledge_drift_review.due",
+    source: "scheduler",
+  },
+  {
+    // TIER_3 so every run is gated through the policy engine's
+    // require_approval rule for that tier (see
     // packages/policy-engine/src/policy-definitions.ts), since a daily
     // brief is a real external send, not an observe/draft action.
     agentId: "a12-daily-brief",
@@ -55,6 +214,34 @@ const agents: SeedAgent[] = [
     },
     releasedAt: new Date("2026-08-21T00:00:00.000Z"),
     eventType: "schedule.daily_brief.due",
+    source: "scheduler",
+  },
+  {
+    agentId: "a13-inbox-triage",
+    name: "Inbox Triage Agent",
+    ownerName: "Customer Support",
+    escalationOwner: "Support Manager",
+    riskTier: "TIER_2_INTERNAL_EFFECT",
+    definition: {
+      purpose: "Classify and route inbound mailbox messages",
+      allowedEffects: ["acknowledge_message"],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "message.received",
+    source: "mailbox",
+  },
+  {
+    agentId: "a14-notion-sync",
+    name: "Notion Sync Agent",
+    ownerName: "Systems Team",
+    escalationOwner: "Systems Team Lead",
+    riskTier: "TIER_3_EXTERNAL_SENSITIVE",
+    definition: {
+      purpose: "Mirror approved workbook data to Notion nightly",
+      allowedEffects: [],
+    },
+    releasedAt: new Date("2026-08-30T00:00:00.000Z"),
+    eventType: "schedule.notion_sync.due",
     source: "scheduler",
   },
 ];

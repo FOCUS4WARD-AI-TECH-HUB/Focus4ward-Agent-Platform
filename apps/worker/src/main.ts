@@ -1,20 +1,9 @@
-import type {
-  AgentRiskTier,
-  ApprovalDecision,
-  RunStatus,
-  Sensitivity,
-} from "@f4w/contracts";
+import type { ApprovalDecision, RunStatus } from "@f4w/contracts";
 import {
   WorkflowRunCreatedSchema,
   WorkflowRunDecidedSchema,
 } from "@f4w/contracts";
-import {
-  agentVersions,
-  closeDatabase,
-  db,
-  eventInbox,
-  workflowRuns,
-} from "@f4w/db";
+import { agentVersions, closeDatabase, db, workflowRuns } from "@f4w/db";
 import {
   OutboxDispatcher,
   PgBossWorkflowEngine,
@@ -22,7 +11,16 @@ import {
 } from "@f4w/runtime";
 import { ApprovalRequestService } from "@f4w/approval-service";
 import { PolicyEngineService } from "@f4w/policy-engine";
+import { ActionExecutor, type ConnectorConfig } from "@f4w/connector-sdk";
+import { SmtpMailConnector } from "@f4w/connectors-imap-smtp";
+import {
+  AgentRegistryService,
+  AgentVersionService,
+} from "@f4w/agent-registry";
+import { AIGatewayService } from "@f4w/ai-gateway";
 import { eq } from "drizzle-orm";
+import { runAgent, type AgentRunnerDeps } from "./agent-runner";
+import { buildAgentConfigs } from "./agent-configs";
 
 const localDatabaseUrl =
   "postgresql://f4w:f4w_dev_password@127.0.0.1:5433/f4w_dev";
@@ -50,14 +48,75 @@ const approvalWindowMs = positiveInteger(
   24 * 60 * 60 * 1000,
 );
 
+const smtpHost = requiredInProduction("SMTP_HOST", "127.0.0.1");
+const smtpPort = positiveInteger("SMTP_PORT", process.env.SMTP_PORT, 1025);
+const smtpFrom = requiredInProduction("SMTP_FROM", "daily-brief@dev.local");
+const smtpUser = process.env.SMTP_USER;
+const smtpPass = process.env.SMTP_PASS;
+const notificationRecipient = requiredInProduction(
+  "AGENT_NOTIFICATION_EMAIL",
+  "ops@dev.local",
+);
+
+const mailConnectorConfig: ConnectorConfig = {
+  connectorId: "smtp-mail",
+  provider: "smtp",
+  environment: process.env.NODE_ENV ?? "development",
+  config: {
+    host: smtpHost,
+    port: smtpPort,
+    secure: process.env.SMTP_SECURE === "true",
+    from: smtpFrom,
+  },
+  credentials:
+    smtpUser && smtpPass ? { user: smtpUser, pass: smtpPass } : {},
+};
+
 const engine = new PgBossWorkflowEngine(databaseUrl);
 const dispatcher = new OutboxDispatcher(db, engine);
 const runs = new WorkflowRunService(db);
 const approvals = new ApprovalRequestService(db);
 const policy = new PolicyEngineService();
+const mailConnector = new SmtpMailConnector();
+const actionExecutor = new ActionExecutor();
+const agentRegistry = new AgentRegistryService(db);
+const agentVersionService = new AgentVersionService(db);
+
+// Every agent's copy is model-generated (see docs/adrs/0004-live-ai-gateway.md).
+// Production fails closed without a key; locally the worker still starts, but
+// each run fails at its model step and records why, rather than quietly
+// emitting un-modelled output.
+const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+if (!anthropicApiKey && process.env.NODE_ENV === "production") {
+  throw new Error("ANTHROPIC_API_KEY is required when NODE_ENV=production");
+}
+const aiModel = process.env.AI_MODEL ?? "claude-sonnet-5";
+const aiGateway = new AIGatewayService({
+  defaultProvider: "anthropic",
+  providers: anthropicApiKey
+    ? { anthropic: { apiKey: anthropicApiKey, defaultModel: aiModel } }
+    : undefined,
+});
 let timer: NodeJS.Timeout | undefined;
 let dispatching = false;
 let stopping = false;
+
+const agentRunnerDeps: AgentRunnerDeps = {
+  runs,
+  policy,
+  approvals,
+  actionExecutor,
+  mailConnector,
+  mailConnectorConfig,
+  agentRegistry,
+  agentVersionService,
+  aiGateway,
+  aiModel,
+  approvalWindowMs,
+  notificationRecipient,
+  log,
+};
+const agentConfigs = buildAgentConfigs();
 
 // A decided WAITING_FOR_APPROVAL run resumes into this state. EDITED is
 // treated as an approval of the (edited) output; EXPIRED is treated as a
@@ -73,14 +132,6 @@ const DECISION_NEXT_STATE: Record<ApprovalDecision, RunStatus> = {
 interface RunContext {
   state: RunStatus;
   agentId: string;
-}
-
-interface DailyBriefContext extends RunContext {
-  riskTier: AgentRiskTier;
-  eventType: string;
-  source: string;
-  sourceAccount: string;
-  sensitivity: Sensitivity;
 }
 
 async function bootstrap(): Promise<void> {
@@ -120,11 +171,15 @@ async function advanceRun(runId: string): Promise<void> {
     run.agentId.startsWith("integration.synthetic.")
   ) {
     await processSyntheticReadiness(runId, run);
-  } else if (run.agentId === "a12-daily-brief") {
-    await processDailyBrief(runId);
-  } else {
+    return;
+  }
+
+  const config = agentConfigs[run.agentId];
+  if (!config) {
     throw new Error(`No worker processor is registered for ${run.agentId}`);
   }
+
+  await runAgent(runId, config, agentRunnerDeps);
 }
 
 async function loadRunContext(runId: string): Promise<RunContext> {
@@ -135,35 +190,6 @@ async function loadRunContext(runId: string): Promise<RunContext> {
       agentVersions,
       eq(workflowRuns.agentVersionId, agentVersions.agentVersionId),
     )
-    .where(eq(workflowRuns.runId, runId))
-    .limit(1);
-
-  if (!run) {
-    throw new Error(`Workflow run ${runId} does not exist`);
-  }
-
-  return run;
-}
-
-async function loadDailyBriefContext(
-  runId: string,
-): Promise<DailyBriefContext> {
-  const [run] = await db
-    .select({
-      state: workflowRuns.state,
-      agentId: agentVersions.agentId,
-      riskTier: workflowRuns.riskTier,
-      eventType: eventInbox.eventType,
-      source: eventInbox.source,
-      sourceAccount: eventInbox.sourceAccount,
-      sensitivity: eventInbox.sensitivity,
-    })
-    .from(workflowRuns)
-    .innerJoin(
-      agentVersions,
-      eq(workflowRuns.agentVersionId, agentVersions.agentVersionId),
-    )
-    .innerJoin(eventInbox, eq(workflowRuns.eventId, eventInbox.eventId))
     .where(eq(workflowRuns.runId, runId))
     .limit(1);
 
@@ -221,151 +247,6 @@ async function processSyntheticReadiness(
   log("workflow.synthetic.completed", { runId });
 }
 
-/**
- * Sends a brief — a real external effect — so every PROCESSING run goes
- * through the policy engine first. A run that requires approval stops at
- * WAITING_FOR_APPROVAL here and resumes later via the "workflow.run.decided"
- * handler once a human decides.
- */
-async function processDailyBrief(runId: string): Promise<void> {
-  const run = await loadDailyBriefContext(runId);
-  if (run.agentId !== "a12-daily-brief") {
-    throw new Error(`No worker processor is registered for ${run.agentId}`);
-  }
-
-  let current = run.state;
-  if (current === "COMPLETED") {
-    return;
-  }
-
-  if (current === "RECEIVED") {
-    await runs.transition(
-      runId,
-      "VALIDATING",
-      "BRIEF_VALIDATE",
-      "worker:daily-brief",
-    );
-    current = "VALIDATING";
-  }
-
-  if (current === "VALIDATING") {
-    await runs.transition(
-      runId,
-      "PROCESSING",
-      "BRIEF_GENERATE",
-      "worker:daily-brief",
-    );
-    current = "PROCESSING";
-  }
-
-  if (current === "PROCESSING") {
-    const decision = await policy.evaluatePolicy({
-      eventType: run.eventType,
-      sensitivity: run.sensitivity,
-      source: run.source,
-      sourceAccount: run.sourceAccount,
-      riskTier: run.riskTier,
-      context: { actionKind: "external_action" },
-    });
-
-    if (!decision.allowed) {
-      await runs.transition(
-        runId,
-        "REJECTED",
-        "BRIEF_POLICY_DENIED",
-        "worker:policy-engine",
-      );
-      log("workflow.daily_brief.denied", { runId, reason: decision.reason });
-      return;
-    }
-
-    if (decision.escalationRequired) {
-      await runs.transition(
-        runId,
-        "ESCALATED",
-        "BRIEF_ESCALATED",
-        "worker:policy-engine",
-      );
-      log("workflow.daily_brief.escalated", { runId, reason: decision.reason });
-      return;
-    }
-
-    if (decision.requiresApproval) {
-      const requiredRole = decision.additionalContext?.requiredRole;
-      await approvals.createRequest({
-        runId,
-        action: {
-          connector: "mail",
-          operation: "send_brief",
-          target: run.sourceAccount,
-          arguments: { eventType: run.eventType },
-          source_revision: run.eventType,
-          policy_version: decision.ruleId ?? "policy-engine",
-        },
-        contextRevision: decision.ruleId ?? "policy-engine",
-        riskTier: run.riskTier,
-        reason: decision.reason,
-        requiredRole:
-          typeof requiredRole === "string" ? requiredRole : undefined,
-        expiresAt: new Date(Date.now() + approvalWindowMs),
-      });
-      await runs.transition(
-        runId,
-        "WAITING_FOR_APPROVAL",
-        "BRIEF_AWAIT_APPROVAL",
-        "worker:policy-engine",
-      );
-      log("workflow.daily_brief.awaiting_approval", {
-        runId,
-        reason: decision.reason,
-      });
-      return;
-    }
-
-    await runs.transition(
-      runId,
-      "EXECUTING",
-      "BRIEF_DELIVER",
-      "worker:daily-brief",
-    );
-    current = "EXECUTING";
-  } else if (current === "APPROVED") {
-    await runs.transition(
-      runId,
-      "EXECUTING",
-      "BRIEF_DELIVER",
-      "worker:daily-brief",
-    );
-    current = "EXECUTING";
-  }
-
-  if (current === "EXECUTING") {
-    await runs.transition(
-      runId,
-      "VERIFYING",
-      "BRIEF_VERIFY",
-      "worker:daily-brief",
-    );
-    current = "VERIFYING";
-  }
-
-  if (current === "VERIFYING") {
-    await runs.transition(
-      runId,
-      "COMPLETED",
-      "BRIEF_COMPLETE",
-      "worker:daily-brief",
-    );
-    current = "COMPLETED";
-  }
-
-  if (current !== "COMPLETED") {
-    throw new Error(`Daily brief run ${runId} cannot resume from ${current}`);
-  }
-
-  log("workflow.daily_brief.completed", { runId });
-}
-
 async function dispatchOnce(): Promise<void> {
   if (dispatching || stopping) {
     return;
@@ -395,6 +276,18 @@ async function shutdown(signal: string): Promise<void> {
   log("worker.stopping", { signal });
   await engine.stop();
   await closeDatabase();
+}
+
+/** Falls back to a dev-safe default locally but fails closed in production. */
+function requiredInProduction(name: string, devDefault: string): string {
+  const value = process.env[name];
+  if (value) {
+    return value;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(`${name} is required when NODE_ENV=production`);
+  }
+  return devDefault;
 }
 
 function positiveInteger(
