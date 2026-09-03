@@ -14,7 +14,7 @@
     "test": "pnpm build && node --test dist/**/*.spec.js"
   },
   "engines": {
-    "node": ">=24.19.0 <25"
+    "node": ">=22.0.0 <25"
   },
   "dependencies": {
     "zod": "4.4.3"

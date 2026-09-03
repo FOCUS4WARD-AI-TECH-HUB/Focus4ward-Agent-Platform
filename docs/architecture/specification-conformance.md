@@ -1,6 +1,6 @@
 # Specification conformance
 
-Last reviewed: 2026-08-20
+Last reviewed: 2026-08-31
 
 ## Authority order
 
@@ -27,7 +27,7 @@ ADR.
 | Database             | PostgreSQL 18 maintenance baseline; the documents' PostgreSQL 17 architecture remains otherwise unchanged |
 | Mail                 | Provider-neutral `MailProvider`; Hostinger Mail preferred and IMAP/SMTP fallback                          |
 | Agent modules        | TypeScript module contract from TDD section 11.2; Python filenames in the pack are stale examples         |
-| First vertical slice | A-13 draft-only; outbound send remains unavailable                                                        |
+| First vertical slice | All 14 agents (A-01 through A-14) run in shadow/draft/approval-gated mode per ADR-0003, per explicit product direction to implement the full portfolio rather than Sprint 1's three. Copy is model-generated through the AI gateway under per-agent autonomy-boundary prompts (ADR-0004); the facts beneath it remain synthetic. Mail-shaped agents send real mail only to a local dev mail catcher (ADR-0002), never a production mailbox |
 
 ## Known document drift
 
@@ -38,6 +38,11 @@ ADR.
   Implementations must use provider-neutral cursor and delivery identifiers.
 - The pack's illustrative agent directory contains Python filenames; the TDD
   defines the authoritative TypeScript contract.
+- All 14 `agents/*` packages use a flat `src/` layout (definition + schemas
+  + generator), not the TDD section 11.2 directory shape
+  (`prompts/`, `policy.ts`, `evals/`, `runbook.md`) — those subdirectories
+  would be empty scaffolding today since no agent calls the AI gateway or an
+  eval harness yet (see ADR-0003).
 - `Planned` and `In Production`/`In Progress` workbook enum conflicts remain a
   business decision and block affected write paths.
 - Notion `CLASS_LIBRARY` writeback remains disabled until its ownership rule is

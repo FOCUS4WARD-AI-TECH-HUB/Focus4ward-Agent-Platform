@@ -8,7 +8,7 @@ import {
   type RunDetailResponse,
   type RunListResponse,
 } from "@f4w/contracts";
-import type { z } from "zod";
+import { z } from "zod";
 import { getConsoleIdentity } from "./identity";
 import { requireServerEnvironment } from "./environment";
 
@@ -58,22 +58,63 @@ export async function getApiStatus(): Promise<"operational" | "offline"> {
   }
 }
 
+const ApprovalDecisionResultSchema = z.object({
+  approvalId: z.uuid(),
+  decision: z.enum(["APPROVED", "REJECTED"]),
+});
+
+export async function approveRun(
+  approvalId: string,
+  comment?: string,
+): Promise<void> {
+  await apiRequest(
+    "POST",
+    `/v1/approvals/${encodeURIComponent(approvalId)}/approve`,
+    ApprovalDecisionResultSchema,
+    comment ? { comment } : undefined,
+  );
+}
+
+export async function rejectRun(
+  approvalId: string,
+  comment?: string,
+): Promise<void> {
+  await apiRequest(
+    "POST",
+    `/v1/approvals/${encodeURIComponent(approvalId)}/reject`,
+    ApprovalDecisionResultSchema,
+    comment ? { comment } : undefined,
+  );
+}
+
 async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  return apiRequest("GET", path, schema);
+}
+
+async function apiRequest<T>(
+  method: "GET" | "POST",
+  path: string,
+  schema: z.ZodType<T>,
+  body?: unknown,
+): Promise<T> {
   const identity = await getConsoleIdentity();
   let response: Response;
   try {
     response = await fetch(
       new URL(path, requireServerEnvironment("API_BASE_URL")),
       {
+        method,
         cache: "no-store",
         headers: {
           authorization: `Bearer ${identity.accessToken}`,
           accept: "application/json",
           "x-request-id": crypto.randomUUID(),
+          ...(body !== undefined ? { "content-type": "application/json" } : {}),
           ...(identity.testMode
             ? { "x-f4w-test-role": identity.roles[0] ?? "read-only" }
             : {}),
         },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(8_000),
       },
     );
@@ -85,9 +126,9 @@ async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     );
   }
 
-  const body: unknown = await response.json().catch(() => undefined);
+  const responseBody: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const parsed = ApiErrorSchema.safeParse(body);
+    const parsed = ApiErrorSchema.safeParse(responseBody);
     throw new ConsoleApiError(
       parsed.success ? parsed.data.message : "The API request failed.",
       response.status,
@@ -96,7 +137,7 @@ async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     );
   }
 
-  const parsed = schema.safeParse(body);
+  const parsed = schema.safeParse(responseBody);
   if (!parsed.success) {
     throw new ConsoleApiError(
       "The API returned an incompatible response.",

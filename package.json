@@ -23,20 +23,20 @@
     "db:down": "docker compose -f deploy/compose/docker-compose.dev.yml down",
     "db:migrate": "pnpm --filter @f4w/db migrate",
     "db:seed": "pnpm --filter @f4w/db seed:dev",
-    "test:integration": "turbo run test:integration --filter=@f4w/runtime"
+    "test:integration": "turbo run test:integration --filter=@f4w/runtime --filter=@f4w/approval-service"
   },
   "devDependencies": {
     "prettier": "3.9.6",
     "turbo": "2.10.11"
   },
   "engines": {
-    "node": ">=24.19.0 <25",
+    "node": ">=22.0.0 <25",
     "pnpm": "11.22.0"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "24.19.0",
+      "version": ">=22.0.0",
       "onFail": "download"
     },
     "packageManager": {

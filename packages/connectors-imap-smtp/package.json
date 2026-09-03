@@ -1,0 +1,28 @@
+{
+  "name": "@f4w/connectors-imap-smtp",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test dist/**/*.spec.js"
+  },
+  "engines": {
+    "node": ">=22.0.0 <25"
+  },
+  "dependencies": {
+    "@f4w/connector-sdk": "workspace:*",
+    "nodemailer": "9.0.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/nodemailer": "8.0.1",
+    "typescript": "6.0.3"
+  }
+}

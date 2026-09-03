@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     "/*": ["node_modules/@swc/helpers/**/*"],
   },
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1"],
 };
 
 function validateBuildEnvironment() {

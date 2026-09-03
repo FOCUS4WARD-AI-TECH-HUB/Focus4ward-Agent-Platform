@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConsoleApiError, getRun } from "@/lib/api-client";
+import { getConsoleIdentity } from "@/lib/identity";
+import { ApprovalDecisionActions } from "./approval-decision";
 
 export const metadata: Metadata = { title: "Run detail" };
 
@@ -57,6 +59,8 @@ export default async function RunDetailPage({
   }
   const detail = loaded.data;
   const { run } = detail;
+  const identity = await getConsoleIdentity();
+  const canDecideApprovals = identity.permissions.includes("approvals:write");
   return (
     <>
       <Button variant="ghost" size="sm" asChild className="mb-4 -ms-2">
@@ -181,7 +185,11 @@ export default async function RunDetailPage({
           <StepsTable steps={detail.steps} />
         </TabsContent>
         <TabsContent value="approvals" className="pt-4">
-          <ApprovalsTable approvals={detail.approvals} />
+          <ApprovalsTable
+            runId={run.runId}
+            approvals={detail.approvals}
+            canDecide={canDecideApprovals}
+          />
         </TabsContent>
         <TabsContent value="actions" className="pt-4">
           <ActionsTable actions={detail.actions} />
@@ -338,7 +346,15 @@ function StepsTable({ steps }: { steps: Detail["steps"] }) {
   );
 }
 
-function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
+function ApprovalsTable({
+  runId,
+  approvals,
+  canDecide,
+}: {
+  runId: string;
+  approvals: Detail["approvals"];
+  canDecide: boolean;
+}) {
   if (approvals.length === 0)
     return <TabEmpty text="This run did not require an approval." />;
   return (
@@ -350,6 +366,7 @@ function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
             <TableHead>Required role</TableHead>
             <TableHead>Decision</TableHead>
             <TableHead>Expires</TableHead>
+            {canDecide && <TableHead className="text-end">Action</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -365,6 +382,16 @@ function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
               <TableCell>
                 <Timestamp value={approval.expiresAt} />
               </TableCell>
+              {canDecide && (
+                <TableCell className="text-end">
+                  {approval.decision === null && (
+                    <ApprovalDecisionActions
+                      runId={runId}
+                      approvalId={approval.approvalId}
+                    />
+                  )}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
