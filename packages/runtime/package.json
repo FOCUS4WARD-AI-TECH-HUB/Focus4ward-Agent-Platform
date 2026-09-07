@@ -21,7 +21,7 @@
     "@f4w/contracts": "workspace:*",
     "@f4w/db": "workspace:*",
     "drizzle-orm": "0.45.2",
-    "pg-boss": "12.27.0"
+    "pg-boss": "12.30.0"
   },
   "devDependencies": {
     "@types/node": "24.13.3",
