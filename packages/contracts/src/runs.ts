@@ -114,6 +114,17 @@ export const RunActionSchema = z.object({
   verifiedAt: NullableIsoDateTimeSchema,
 });
 
+export const RunOutputSchema = z.object({
+  outputId: z.uuid(),
+  runId: z.uuid(),
+  kind: z.string().min(1),
+  subject: z.string().nullable(),
+  body: z.string().nullable(),
+  model: z.string().nullable(),
+  totalTokens: z.number().int().nonnegative().nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+
 export const RunAuditEntrySchema = z.object({
   auditId: z.uuid(),
   runId: z.uuid().nullable(),
@@ -132,6 +143,7 @@ export const RunDetailResponseSchema = z.object({
   steps: z.array(RunStepSchema),
   approvals: z.array(RunApprovalSchema),
   actions: z.array(RunActionSchema),
+  outputs: z.array(RunOutputSchema),
   audit: z.array(RunAuditEntrySchema),
   redactedFields: z.array(z.string()),
 });

@@ -10,15 +10,37 @@
     "start:prod": "node dist/main.js",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "pnpm build && node --test dist/**/*.spec.js"
   },
   "engines": {
-    "node": ">=24.19.0 <25"
+    "node": ">=22.0.0 <25"
   },
   "dependencies": {
+    "@f4w/agent-a01-lead-intake": "workspace:*",
+    "@f4w/agent-registry": "workspace:*",
+    "@f4w/ai-gateway": "workspace:*",
+    "@f4w/agent-a02-event-followup": "workspace:*",
+    "@f4w/agent-a03-crm-next-best-action": "workspace:*",
+    "@f4w/agent-a04-content-factory": "workspace:*",
+    "@f4w/agent-a05-repurposing": "workspace:*",
+    "@f4w/agent-a06-avatar-class-production": "workspace:*",
+    "@f4w/agent-a07-audit-evidence": "workspace:*",
+    "@f4w/agent-a08-revenue-cash": "workspace:*",
+    "@f4w/agent-a09-proposal-sow": "workspace:*",
+    "@f4w/agent-a10-discovery-summarizer": "workspace:*",
+    "@f4w/agent-a11-knowledge-reconciliation": "workspace:*",
+    "@f4w/agent-a12-daily-brief": "workspace:*",
+    "@f4w/agent-a13-inbox-triage": "workspace:*",
+    "@f4w/agent-a14-notion-sync": "workspace:*",
+    "@f4w/approval-service": "workspace:*",
+    "@f4w/connector-sdk": "workspace:*",
+    "@f4w/connectors-hostinger-mail": "workspace:*",
+    "@f4w/connectors-imap-smtp": "workspace:*",
     "@f4w/contracts": "workspace:*",
     "@f4w/db": "workspace:*",
+    "@f4w/policy-engine": "workspace:*",
     "@f4w/runtime": "workspace:*",
+    "@f4w/workbook-gateway": "workspace:*",
     "drizzle-orm": "0.45.2"
   },
   "devDependencies": {

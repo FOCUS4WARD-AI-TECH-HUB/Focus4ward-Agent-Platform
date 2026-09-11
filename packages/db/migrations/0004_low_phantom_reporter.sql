@@ -1,0 +1,1 @@
+ALTER TABLE "runtime"."cost_ledger" ADD COLUMN "fallback" boolean DEFAULT false NOT NULL;

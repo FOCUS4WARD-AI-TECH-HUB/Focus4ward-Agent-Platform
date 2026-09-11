@@ -136,6 +136,17 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(
+        circle at 10% -10%,
+        color-mix(in oklch, var(--primary) 12%, transparent),
+        transparent 28rem
+      ),
+      radial-gradient(
+        circle at 100% 0%,
+        color-mix(in oklch, var(--status-info) 8%, transparent),
+        transparent 24rem
+      );
   }
   html {
     @apply font-sans;
@@ -152,5 +163,15 @@
       linear-gradient(to bottom, var(--border) 1px, transparent 1px);
     background-size: 28px 28px;
     mask-image: linear-gradient(to bottom, black, transparent 75%);
+  }
+  .surface-card {
+    @apply border-border/80 bg-card/85 shadow-sm shadow-foreground/[0.025] backdrop-blur-sm;
+  }
+  .agent-orb {
+    background: radial-gradient(
+      circle at 32% 26%,
+      color-mix(in oklch, var(--primary) 32%, white),
+      var(--primary)
+    );
   }
 }

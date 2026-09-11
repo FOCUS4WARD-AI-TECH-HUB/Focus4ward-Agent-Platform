@@ -1,9 +1,12 @@
 import type {
+  AgentCatalogResponse,
+  AiProviderUsage,
   OperationsOverviewResponse,
   OperationsWindow,
   RunDetailResponse,
   RunListQuery,
   RunListResponse,
+  RunStatus,
 } from "@f4w/contracts";
 import {
   actionLedger,
@@ -12,7 +15,9 @@ import {
   approvalDecisions,
   approvalRequests,
   auditEvents,
+  costLedger,
   eventInbox,
+  runOutputs,
   workflowRuns,
   workflowSteps,
   type Database,
@@ -199,7 +204,7 @@ export class RunQueryService {
       throw new WorkflowRunNotFoundError(runId);
     }
 
-    const [steps, approvals, actions, audit] = await Promise.all([
+    const [steps, approvals, actions, outputs, audit] = await Promise.all([
       this.database
         .select()
         .from(workflowSteps)
@@ -233,6 +238,11 @@ export class RunQueryService {
         .orderBy(actionLedger.requestedAt),
       this.database
         .select()
+        .from(runOutputs)
+        .where(eq(runOutputs.runId, runId))
+        .orderBy(runOutputs.createdAt),
+      this.database
+        .select()
         .from(auditEvents)
         .where(eq(auditEvents.runId, runId))
         .orderBy(auditEvents.occurredAt),
@@ -259,6 +269,10 @@ export class RunQueryService {
         ...action,
         requestedAt: action.requestedAt.toISOString(),
         verifiedAt: action.verifiedAt?.toISOString() ?? null,
+      })),
+      outputs: outputs.map((output) => ({
+        ...output,
+        createdAt: output.createdAt.toISOString(),
       })),
       audit: audit.map((entry) => ({
         ...entry,
@@ -355,6 +369,136 @@ export class RunQueryService {
       byAgent: agentRows,
       recentRuns: recentRuns.items,
     };
+  }
+
+  /**
+   * Every registered agent, not only ones with run history — a LEFT JOIN
+   * against workflow_run so an agent that has never run still appears, with
+   * zeroed stats and lastRunAt: null, rather than being silently absent the
+   * way overview().byAgent (an INNER JOIN driven by workflow_run) is.
+   */
+  async listAgentCatalog(now = new Date()): Promise<AgentCatalogResponse> {
+    const rows = await this.database
+      .select({
+        agentId: agentDefinitions.agentId,
+        agentName: agentDefinitions.name,
+        ownerName: agentDefinitions.ownerName,
+        escalationOwner: agentDefinitions.escalationOwner,
+        riskTier: agentDefinitions.riskTier,
+        active: agentDefinitions.active,
+        agentVersion: agentVersions.version,
+        versionStatus: agentVersions.status,
+        definition: agentVersions.definition,
+        releasedAt: agentVersions.releasedAt,
+        totalRuns: count(workflowRuns.runId),
+        activeRuns:
+          sql<number>`count(*) filter (where ${inArray(workflowRuns.state, [...ACTIVE_RUN_STATES])})`.mapWith(
+            Number,
+          ),
+        completedRuns:
+          sql<number>`count(*) filter (where ${workflowRuns.state} = 'COMPLETED')`.mapWith(
+            Number,
+          ),
+        failedRuns:
+          sql<number>`count(*) filter (where ${workflowRuns.state} = 'FAILED')`.mapWith(
+            Number,
+          ),
+        // node-postgres returns a raw aggregate like MAX(timestamptz) as a
+        // string, not a Date — unlike a direct column select, which drizzle
+        // parses for us. Typed as string here so the mapping below doesn't
+        // call .toISOString() on a value that doesn't have it.
+        lastRunAt: sql<string | null>`max(${workflowRuns.startedAt})`,
+        // Keep this inside the grouped query. The previous correlated lookup
+        // referenced agent_version_id outside GROUP BY and made /v1/agents
+        // fail with a PostgreSQL 500 response.
+        latestRunState: sql<RunStatus | null>`(
+          array_agg(${workflowRuns.state} order by ${workflowRuns.startedAt} desc)
+          filter (where ${workflowRuns.runId} is not null)
+        )[1]`,
+      })
+      .from(agentDefinitions)
+      .leftJoin(
+        agentVersions,
+        and(
+          eq(agentVersions.agentId, agentDefinitions.agentId),
+          eq(agentVersions.status, "ACTIVE"),
+        ),
+      )
+      .leftJoin(
+        workflowRuns,
+        eq(workflowRuns.agentVersionId, agentVersions.agentVersionId),
+      )
+      .groupBy(
+        agentDefinitions.agentId,
+        agentDefinitions.name,
+        agentDefinitions.ownerName,
+        agentDefinitions.escalationOwner,
+        agentDefinitions.riskTier,
+        agentDefinitions.active,
+        agentVersions.version,
+        agentVersions.status,
+        agentVersions.definition,
+        agentVersions.releasedAt,
+      )
+      .orderBy(agentDefinitions.agentId);
+
+    return {
+      generatedAt: now.toISOString(),
+      agents: rows.map((row) => {
+        const definition = (row.definition ?? {}) as Record<string, unknown>;
+        return {
+          agentId: row.agentId,
+          agentName: row.agentName,
+          ownerName: row.ownerName,
+          escalationOwner: row.escalationOwner,
+          riskTier: row.riskTier,
+          active: row.active,
+          agentVersion: row.agentVersion,
+          versionStatus: row.versionStatus,
+          purpose: typeof definition.purpose === "string" ? definition.purpose : null,
+          allowedEffects: Array.isArray(definition.allowedEffects)
+            ? definition.allowedEffects.filter((effect): effect is string => typeof effect === "string")
+            : [],
+          releasedAt: row.releasedAt?.toISOString() ?? null,
+          stats: {
+            totalRuns: row.totalRuns,
+            active: row.activeRuns,
+            completed: row.completedRuns,
+            failed: row.failedRuns,
+            lastRunAt: row.lastRunAt ? new Date(row.lastRunAt).toISOString() : null,
+            latestRunState: row.latestRunState,
+          },
+        };
+      }),
+    };
+  }
+
+  /**
+   * Real token/spend usage per provider from cost_ledger — what actually
+   * ran, not what's configured. Grouped by provider+currency since a single
+   * environment could in principle mix currencies (it doesn't today).
+   */
+  async aiProviderUsage(
+    window: OperationsWindow,
+    now = new Date(),
+  ): Promise<AiProviderUsage[]> {
+    const since = new Date(now.getTime() - WINDOW_MILLISECONDS[window]);
+    const rows = await this.database
+      .select({
+        provider: costLedger.provider,
+        currency: costLedger.currency,
+        runs: sql<number>`count(distinct ${costLedger.runId})`.mapWith(Number),
+        totalTokens:
+          sql<number>`coalesce(sum(${costLedger.quantity}), 0)`.mapWith(Number),
+        totalCost:
+          sql<number>`coalesce(sum(${costLedger.amount}), 0)`.mapWith(Number),
+      })
+      .from(costLedger)
+      .where(gte(costLedger.createdAt, since))
+      .groupBy(costLedger.provider, costLedger.currency)
+      .orderBy(desc(sql`sum(${costLedger.amount})`));
+
+    return rows;
   }
 }
 

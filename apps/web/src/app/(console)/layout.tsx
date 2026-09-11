@@ -1,10 +1,13 @@
 import { Activity, ShieldCheck } from "lucide-react";
+import type { SystemStatusResponse } from "@f4w/contracts";
+import { AiProviderStatus } from "@/components/ai-provider-status";
 import { ConsoleNav, MobileConsoleNav } from "@/components/console-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { CommandPalette } from "@/components/command-palette";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { getApiStatus } from "@/lib/api-client";
+import { getApiStatus, getSystemStatus } from "@/lib/api-client";
 import { deploymentEnvironment } from "@/lib/environment";
 import { getConsoleIdentity } from "@/lib/identity";
 
@@ -13,9 +16,10 @@ export default async function ConsoleLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [identity, apiStatus] = await Promise.all([
+  const [identity, apiStatus, systemStatus] = await Promise.all([
     getConsoleIdentity(),
     getApiStatus(),
+    getSystemStatus().catch((): SystemStatusResponse | null => null),
   ]);
   const environment = deploymentEnvironment();
   const logoutHref = identity.testMode ? "/test-auth/logout" : "/auth/logout";
@@ -37,7 +41,7 @@ export default async function ConsoleLayout({
             <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
             Governed operations
           </div>
-          Read-only console · Phase 1
+          Governed agent control center
         </div>
       </aside>
       <div className="lg:ps-64">
@@ -47,6 +51,7 @@ export default async function ConsoleLayout({
             <Brand compact />
           </div>
           <div className="ms-auto flex items-center gap-1 sm:gap-3">
+            <CommandPalette />
             <Badge
               variant="outline"
               className="hidden uppercase sm:inline-flex"
@@ -64,8 +69,9 @@ export default async function ConsoleLayout({
                     : "bg-status-danger"
                 }`}
               />
-              API {apiStatus}
+              <span className="hidden lg:inline">Live · </span>API {apiStatus}
             </div>
+            <AiProviderStatus status={systemStatus} />
             <ThemeToggle />
             <UserMenu
               name={identity.name}

@@ -7,6 +7,7 @@ import {
   CircleAlert,
   Clock3,
   PlayCircle,
+  Sparkles,
 } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ApiErrorState, EmptyState } from "@/components/operation-state";
@@ -50,12 +51,20 @@ export default async function OverviewPage({
   }
   const overview = loaded.data;
   const maxState = Math.max(...overview.byState.map((item) => item.count), 1);
+  const successRate = overview.totals.runs
+    ? Math.round((overview.totals.completed / overview.totals.runs) * 100)
+    : 0;
+  const attentionCount =
+    overview.totals.waitingApproval + overview.totals.failed;
+  const fleetHeadline = attentionCount
+    ? "Fleet needs attention"
+    : "Fleet operating normally";
   return (
     <>
       <PageHeader
-        eyebrow="Control plane"
-        title="Operational overview"
-        description="Live execution health and agent activity across the governed runtime. All values are scoped to the selected window."
+        eyebrow="Focus4ward agent control center"
+        title="Your AI workforce at a glance"
+        description="Live execution health, agent activity, and work that needs your attention. Values are scoped to the selected window."
         actions={
           <>
             <div
@@ -79,6 +88,45 @@ export default async function OverviewPage({
       />
 
       <section
+        className="surface-card relative overflow-hidden rounded-xl border px-5 py-5 sm:px-6"
+        aria-label="Fleet summary"
+      >
+        <div className="metric-grid pointer-events-none absolute inset-0 opacity-15" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="agent-orb flex size-10 items-center justify-center rounded-xl text-primary-foreground shadow-lg shadow-primary/20">
+              <Sparkles className="size-5" />
+            </span>
+            <div>
+              <p className="font-medium">{fleetHeadline}</p>
+              <p className="text-sm text-muted-foreground">
+                {overview.totals.active} agents are working across the governed
+                runtime.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-6 border-t pt-4 sm:border-l sm:border-t-0 sm:pt-0 sm:ps-6">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Success rate
+              </p>
+              <p className="mt-1 font-mono text-xl font-semibold">
+                {successRate}%
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Attention
+              </p>
+              <p className="mt-1 font-mono text-xl font-semibold">
+                {attentionCount}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
         aria-label="Run health"
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
       >
@@ -94,8 +142,9 @@ export default async function OverviewPage({
           tone="info"
         />
         <MetricCard
-          label="Completed"
-          value={overview.totals.completed}
+          label="Success rate"
+          value={successRate}
+          suffix="%"
           icon={CheckCircle2}
           tone="success"
         />
@@ -112,6 +161,31 @@ export default async function OverviewPage({
           tone="warning"
         />
       </section>
+
+      {(overview.totals.waitingApproval > 0 || overview.totals.failed > 0) && (
+        <Card className="mt-6 border-status-warning/30 bg-status-warning/5">
+          <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-medium">Needs attention</p>
+              <p className="text-sm text-muted-foreground">
+                {overview.totals.waitingApproval} approvals waiting ·{" "}
+                {overview.totals.failed} failed runs
+              </p>
+            </div>
+            <Button size="sm" asChild>
+              <Link
+                href={
+                  overview.totals.waitingApproval > 0
+                    ? "/approvals"
+                    : "/runs?state=FAILED"
+                }
+              >
+                Review all
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <Card>
@@ -147,8 +221,11 @@ export default async function OverviewPage({
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Agent activity</CardTitle>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/agents">View fleet</Link>
+            </Button>
           </CardHeader>
           <CardContent className="space-y-1">
             {overview.byAgent.length === 0 ? (
@@ -225,11 +302,13 @@ function MetricCard({
   value,
   icon: Icon,
   tone = "neutral",
+  suffix = "",
 }: {
   label: string;
   value: number;
   icon: typeof Activity;
   tone?: "neutral" | "success" | "danger" | "warning" | "info";
+  suffix?: string;
 }) {
   const toneClass = {
     neutral: "text-foreground",
@@ -239,7 +318,7 @@ function MetricCard({
     info: "text-status-info",
   }[tone];
   return (
-    <Card className="relative overflow-hidden">
+    <Card className="surface-card relative overflow-hidden">
       <div className="metric-grid pointer-events-none absolute inset-0 opacity-20" />
       <CardContent className="relative pt-5">
         <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -250,6 +329,7 @@ function MetricCard({
           className={`mt-4 font-mono text-3xl font-semibold tracking-tight ${toneClass}`}
         >
           {value.toLocaleString()}
+          {suffix}
         </div>
       </CardContent>
     </Card>

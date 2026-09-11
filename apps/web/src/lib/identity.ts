@@ -25,10 +25,16 @@ export interface ConsoleIdentity {
 }
 
 const ROLE_PERMISSIONS: Record<ConsoleRole, string[]> = {
-  administrator: ["operations:read", "runs:read", "runs:read:sensitive"],
+  administrator: [
+    "operations:read",
+    "runs:read",
+    "runs:read:sensitive",
+    "approvals:read",
+    "approvals:write",
+  ],
   developer: ["operations:read", "runs:read", "runs:read:sensitive"],
   "agent-owner": ["operations:read", "runs:read"],
-  approver: ["operations:read", "runs:read"],
+  approver: ["operations:read", "runs:read", "approvals:read", "approvals:write"],
   auditor: ["operations:read", "runs:read", "runs:read:sensitive"],
   "read-only": ["operations:read", "runs:read"],
 };

@@ -44,6 +44,22 @@ export function createDatabase(options: DatabaseOptions = {}) {
     connectionTimeoutMillis: 5_000,
   });
 
+  // node-postgres emits "error" on the pool whenever an idle client's
+  // connection is severed (network blip, DB restart, an idle-connection
+  // reaper on a real deployment). With no listener, Node treats it as an
+  // unhandled EventEmitter "error" event and crashes the whole process —
+  // the pool itself already discards the bad client and opens a new one
+  // on the next query, so logging here is all that's needed.
+  pool.on("error", (error) => {
+    console.error(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: "database.pool.idle_client_error",
+        message: error.message,
+      }),
+    );
+  });
+
   return { pool, db: drizzle({ client: pool, schema }) };
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApprovalDecisionSchema } from "./runtime";
 
 export const WorkflowRunCreatedSchema = z
   .object({
@@ -9,3 +10,13 @@ export const WorkflowRunCreatedSchema = z
   .strict();
 
 export type WorkflowRunCreated = z.infer<typeof WorkflowRunCreatedSchema>;
+
+export const WorkflowRunDecidedSchema = z
+  .object({
+    runId: z.uuid(),
+    approvalId: z.uuid(),
+    decision: ApprovalDecisionSchema,
+  })
+  .strict();
+
+export type WorkflowRunDecided = z.infer<typeof WorkflowRunDecidedSchema>;

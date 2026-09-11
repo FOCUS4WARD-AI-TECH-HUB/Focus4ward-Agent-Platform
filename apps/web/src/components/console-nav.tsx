@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ListTree, Menu } from "lucide-react";
+import { Activity, Bot, Cable, CheckSquare, ListTree, Menu } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,10 @@ import { cn } from "@/lib/utils";
 
 const navigation = [
   { href: "/overview", label: "Overview", icon: Activity },
+  { href: "/agents", label: "All agents", icon: Bot },
+  { href: "/connections", label: "Connections", icon: Cable },
   { href: "/runs", label: "Runs", icon: ListTree },
+  { href: "/approvals", label: "Approvals", icon: CheckSquare },
 ] as const;
 
 export function ConsoleNav({ onNavigate }: { onNavigate?: () => void }) {

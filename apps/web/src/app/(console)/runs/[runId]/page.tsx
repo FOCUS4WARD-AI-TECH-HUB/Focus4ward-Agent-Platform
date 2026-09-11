@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConsoleApiError, getRun } from "@/lib/api-client";
+import { getConsoleIdentity } from "@/lib/identity";
+import { ApprovalDecisionActions } from "./approval-decision";
 
 export const metadata: Metadata = { title: "Run detail" };
 
@@ -57,6 +59,8 @@ export default async function RunDetailPage({
   }
   const detail = loaded.data;
   const { run } = detail;
+  const identity = await getConsoleIdentity();
+  const canDecideApprovals = identity.permissions.includes("approvals:write");
   return (
     <>
       <Button variant="ghost" size="sm" asChild className="mb-4 -ms-2">
@@ -126,12 +130,12 @@ export default async function RunDetailPage({
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Lifecycle</CardTitle>
+          <CardTitle>Agent trace</CardTitle>
         </CardHeader>
         <CardContent>
           <ol
             className="relative ms-3 border-s"
-            aria-label="Run lifecycle timeline"
+            aria-label="Agent execution trace"
           >
             <TimelineItem
               title="Run received"
@@ -162,8 +166,11 @@ export default async function RunDetailPage({
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="steps" className="mt-6">
+      <Tabs defaultValue="output" className="mt-6">
         <TabsList variant="line" className="max-w-full overflow-x-auto">
+          <TabsTrigger value="output">
+            Output <Count value={detail.outputs.length} />
+          </TabsTrigger>
           <TabsTrigger value="steps">
             Steps <Count value={detail.steps.length} />
           </TabsTrigger>
@@ -177,11 +184,18 @@ export default async function RunDetailPage({
             Audit <Count value={detail.audit.length} />
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="output" className="pt-4">
+          <OutputList outputs={detail.outputs} />
+        </TabsContent>
         <TabsContent value="steps" className="pt-4">
           <StepsTable steps={detail.steps} />
         </TabsContent>
         <TabsContent value="approvals" className="pt-4">
-          <ApprovalsTable approvals={detail.approvals} />
+          <ApprovalsTable
+            runId={run.runId}
+            approvals={detail.approvals}
+            canDecide={canDecideApprovals}
+          />
         </TabsContent>
         <TabsContent value="actions" className="pt-4">
           <ActionsTable actions={detail.actions} />
@@ -301,6 +315,82 @@ function Count({ value }: { value: number }) {
 
 type Detail = Awaited<ReturnType<typeof getRun>>;
 
+/**
+ * What this run actually produced — previously nowhere in the console.
+ * Mail-shaped agents only ever delivered content to a mail catcher, and
+ * draft-only agents discarded the drafted body after logging just the
+ * subject, so a run could complete successfully with no way to see its
+ * output anywhere. See docs/adrs/0009-persist-run-output.md.
+ */
+function OutputList({ outputs }: { outputs: Detail["outputs"] }) {
+  if (outputs.length === 0)
+    return (
+      <TabEmpty text="No output recorded yet for this run. If it's still waiting for approval or in progress, check back once it advances." />
+    );
+  return (
+    <div className="space-y-4">
+      {outputs.map((output) => (
+        <Card key={output.outputId} className="surface-card overflow-hidden">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Badge variant="outline" className="mb-2 font-mono text-xs uppercase">
+                {output.kind.replace(/_/g, " ")}
+              </Badge>
+              <CardTitle className="text-base">{output.subject ?? "(no subject)"}</CardTitle>
+            </div>
+            <div className="shrink-0 text-end text-xs text-muted-foreground">
+              <Timestamp value={output.createdAt} />
+              {output.model && (
+                <div className="mt-1 font-mono">
+                  {output.model} · {output.totalTokens ?? 0} tokens
+                </div>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <OutputBody body={output.body} />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Renders HTML-shaped output inside a fully sandboxed iframe (no scripts,
+ * no same-origin access, no forms/popups — `sandbox=""` is the empty,
+ * maximally-restrictive value) so a model-drafted body can never execute
+ * anything in the console, while still showing what it actually looks like
+ * rather than raw markup. Plain-text output renders as-is.
+ */
+function OutputBody({ body }: { body: string | null }) {
+  if (!body) {
+    return <p className="text-sm text-muted-foreground">No content recorded.</p>;
+  }
+  if (/^\s*</.test(body)) {
+    // Explicit color-scheme + inline colors: without them, Chromium's
+    // auto-dark-mode inversion for an unstyled sandboxed document (opaque
+    // origin, no stylesheet of its own) can render white-on-white against
+    // this console's dark theme — the content is present in the DOM, just
+    // invisible. Forcing light mode here makes the preview immune to the
+    // parent page's theme regardless of which browser renders it.
+    const srcDoc = `<!doctype html><html><head><meta name="color-scheme" content="light"><style>body{margin:0;padding:12px;color:#111;background:#fff;font-family:system-ui,sans-serif;}</style></head><body>${body}</body></html>`;
+    return (
+      <iframe
+        title="Generated output preview"
+        sandbox=""
+        srcDoc={srcDoc}
+        className="h-72 w-full rounded-lg border bg-white"
+      />
+    );
+  }
+  return (
+    <pre className="max-h-72 overflow-auto rounded-lg bg-muted p-3 text-sm leading-6 whitespace-pre-wrap">
+      {body}
+    </pre>
+  );
+}
+
 function StepsTable({ steps }: { steps: Detail["steps"] }) {
   if (steps.length === 0)
     return <TabEmpty text="No workflow steps recorded." />;
@@ -338,7 +428,15 @@ function StepsTable({ steps }: { steps: Detail["steps"] }) {
   );
 }
 
-function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
+function ApprovalsTable({
+  runId,
+  approvals,
+  canDecide,
+}: {
+  runId: string;
+  approvals: Detail["approvals"];
+  canDecide: boolean;
+}) {
   if (approvals.length === 0)
     return <TabEmpty text="This run did not require an approval." />;
   return (
@@ -350,6 +448,7 @@ function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
             <TableHead>Required role</TableHead>
             <TableHead>Decision</TableHead>
             <TableHead>Expires</TableHead>
+            {canDecide && <TableHead className="text-end">Action</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -365,6 +464,16 @@ function ApprovalsTable({ approvals }: { approvals: Detail["approvals"] }) {
               <TableCell>
                 <Timestamp value={approval.expiresAt} />
               </TableCell>
+              {canDecide && (
+                <TableCell className="text-end">
+                  {approval.decision === null && (
+                    <ApprovalDecisionActions
+                      runId={runId}
+                      approvalId={approval.approvalId}
+                    />
+                  )}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>

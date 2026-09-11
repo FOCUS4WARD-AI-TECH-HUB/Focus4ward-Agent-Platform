@@ -330,6 +330,34 @@ export const actionLedger = runtimeSchema.table(
   ],
 );
 
+/**
+ * The actual generated content of a run — the subject/body an agent drafted,
+ * kept inline rather than referenced by URI like `artifacts` (which points
+ * at external blob storage this platform doesn't have built). Without this
+ * table, `apps/worker/src/agent-runner.ts` computed a draft, sent it (for
+ * mail-shaped agents) or logged only its subject (for draft-only agents),
+ * and then discarded the body — a run could complete successfully with no
+ * way to see what it actually produced anywhere in the platform.
+ */
+export const runOutputs = runtimeSchema.table(
+  "run_output",
+  {
+    outputId: uuid("output_id").defaultRandom().primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => workflowRuns.runId, { onDelete: "restrict" }),
+    kind: text("kind").notNull(),
+    subject: text("subject"),
+    body: text("body"),
+    model: text("model"),
+    totalTokens: integer("total_tokens"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("run_output_run_created_idx").on(table.runId, table.createdAt)],
+);
+
 export const outboxEvents = runtimeSchema.table(
   "outbox_event",
   {
@@ -495,6 +523,13 @@ export const costLedger = runtimeSchema.table(
     quantity: numeric("quantity", { precision: 20, scale: 6 }).notNull(),
     amount: numeric("amount", { precision: 20, scale: 6 }).notNull(),
     currency: text("currency").notNull(),
+    // True when this request only succeeded after the AI gateway's provider
+    // router moved past one or more earlier providers in the resilience
+    // chain (Gemini -> OpenRouter -> Mistral -> DeepSeek) due to a transient
+    // failure (429/503/etc). `provider` above already names which provider
+    // this row's usage/cost actually belongs to; this just distinguishes
+    // "the primary handled it" from "a fallback had to."
+    fallback: boolean("fallback").default(false).notNull(),
     ...auditColumns,
   },
   (table) => [

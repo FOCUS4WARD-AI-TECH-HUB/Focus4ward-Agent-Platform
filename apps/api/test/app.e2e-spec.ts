@@ -10,6 +10,7 @@ import {
 } from '@f4w/runtime';
 import { OidcTokenVerifier } from './../src/authentication';
 import {
+  AgentCatalogResponseSchema,
   ApiErrorSchema,
   OperationsOverviewResponseSchema,
 } from '@f4w/contracts';
@@ -41,6 +42,7 @@ const runDetail = {
   steps: [],
   approvals: [],
   actions: [],
+  outputs: [],
   audit: [],
   redactedFields: [],
 };
@@ -78,6 +80,31 @@ describe('AppController (e2e)', () => {
         },
       ],
       recentRuns: [runSummary],
+    }),
+    listAgentCatalog: jest.fn().mockResolvedValue({
+      generatedAt: '2026-08-21T10:00:00.000Z',
+      agents: [
+        {
+          agentId: 'operations-agent',
+          agentName: 'Operations agent',
+          ownerName: 'Platform Engineering',
+          escalationOwner: null,
+          riskTier: 'TIER_2_INTERNAL_EFFECT',
+          active: true,
+          agentVersion: 1,
+          versionStatus: 'ACTIVE',
+          purpose: 'Verify the governed runtime',
+          allowedEffects: [],
+          releasedAt: '2026-08-21T00:00:00.000Z',
+          stats: {
+            totalRuns: 1,
+            active: 0,
+            completed: 1,
+            failed: 0,
+            lastRunAt: '2026-08-21T09:00:00.000Z',
+          },
+        },
+      ],
     }),
   };
   const oidc = {
@@ -282,6 +309,27 @@ describe('AppController (e2e)', () => {
         const body: unknown = response.body;
         expect(ApiErrorSchema.parse(body).code).toBe('FORBIDDEN');
       });
+  });
+
+  it('/v1/agents lists the full registered fleet, including never-run agents', () => {
+    return request(app.getHttpServer())
+      .get('/v1/agents')
+      .set('Authorization', 'Bearer read-token')
+      .expect(200)
+      .expect((response) => {
+        const body: unknown = response.body;
+        const parsed = AgentCatalogResponseSchema.parse(body);
+        expect(parsed.agents).toHaveLength(1);
+        expect(parsed.agents[0]?.agentId).toBe('operations-agent');
+        expect(parsed.agents[0]?.stats.totalRuns).toBe(1);
+      });
+  });
+
+  it('/v1/agents rejects missing permissions', () => {
+    return request(app.getHttpServer())
+      .get('/v1/agents')
+      .set('Authorization', 'Bearer runs-only-token')
+      .expect(403);
   });
 
   afterAll(async () => {

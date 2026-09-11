@@ -1,0 +1,29 @@
+{
+  "name": "@f4w/connectors-hostinger-mail",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test dist/**/*.spec.js"
+  },
+  "engines": {
+    "node": ">=22.0.0 <25"
+  },
+  "dependencies": {
+    "@f4w/connectors-imap-smtp": "workspace:*",
+    "imapflow": "1.7.8",
+    "mailparser": "3.9.22"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/mailparser": "3.4.6",
+    "typescript": "6.0.3"
+  }
+}
