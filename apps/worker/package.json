@@ -19,7 +19,7 @@
     "@f4w/contracts": "workspace:*",
     "@f4w/db": "workspace:*",
     "@f4w/runtime": "workspace:*",
-    "drizzle-orm": "0.45.2"
+    "drizzle-orm": "0.45.3"
   },
   "devDependencies": {
     "@types/node": "24.13.3",
