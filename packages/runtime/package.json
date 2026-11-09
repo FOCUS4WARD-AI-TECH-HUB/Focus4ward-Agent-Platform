@@ -20,7 +20,7 @@
   "dependencies": {
     "@f4w/contracts": "workspace:*",
     "@f4w/db": "workspace:*",
-    "drizzle-orm": "0.45.2",
+    "drizzle-orm": "0.45.4",
     "pg-boss": "12.27.0"
   },
   "devDependencies": {
